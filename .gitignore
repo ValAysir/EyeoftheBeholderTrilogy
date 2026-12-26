@@ -1,0 +1,28 @@
+# Python and the builds
+__pycache__/
+*.pyc
+.build-venv/
+build/
+dist/
+saves/
+tests/_out/
+
+# The original games' files: never in the repository
+/EYE/
+/DARKMOON/
+/EOB3/
+/OriginalAssets/
+*.PAK
+*.adf
+EYE.RES
+**/amiga/
+**/segacd/
+!tools/reference_harness/amiga/
+
+# Too big for git (GitHub's limit is 100 MB a file)
+hires/**/video/
+
+# Exports of the originals
+export_eob*/
+templates/
+dialogue.txt

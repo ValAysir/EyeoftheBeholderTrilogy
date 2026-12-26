@@ -1,0 +1,5 @@
+pygame>=2.1
+# (or pygame-ce)
+av>=12            # (our addition) the enhanced movies (PyAV: FFmpeg's decoders); optional
+# for building EOB.exe:
+# pyinstaller>=6.0

@@ -1,0 +1,68 @@
+diff --git a/engines/kyra/engine/eobcommon.cpp b/engines/kyra/engine/eobcommon.cpp
+index 60b09269..901bd5bf 100644
+--- a/engines/kyra/engine/eobcommon.cpp
++++ b/engines/kyra/engine/eobcommon.cpp
+@@ -1,3 +1,4 @@
++#define FORBIDDEN_SYMBOL_ALLOW_ALL
+ /* ScummVM - Graphic Adventure Engine
+  *
+  * ScummVM is the legal property of its developers, whose names
+@@ -29,6 +30,8 @@
+ #include "kyra/engine/timer.h"
+ #include "kyra/gui/debugger.h"
+ #include "kyra/gui/automap_eob.h"
++#include <stdio.h>
++#include <stdlib.h>
+ 
+ #include "common/config-manager.h"
+ #include "common/debug-channels.h"
+@@ -655,6 +658,49 @@ Common::Error EoBCoreEngine::go() {
+ 	loadItemDefs();
+ 	int action = 0;
+ 
++	// (EOB Python clone's reference harness, not part of ScummVM) EOB_VIEW_REF=<list
++	// file>: for each line "level sub block direction flags out.raw", load the level and
++	// draw the view (the VCN tiles, then drawSceneShapes with those draw flags: 0x01
++	// decorations, 0x02 items, 0x04 doors, 0x08 monsters, 0x10 wall of force, 0x20 flying
++	// objects, 0x40 teleporter), then write page 2's 176x120 view and palette 0 (768
++	// bytes, 6-bit).
++	if (const char *refList = getenv("EOB_VIEW_REF")) {
++		FILE *lf = fopen(refList, "r");
++		int lvl, sb, blk, dir, flags;
++		char out[1024];
++		while (lf && fscanf(lf, "%d %d %d %d %d %1023s", &lvl, &sb, &blk, &dir, &flags, out) == 6) {
++			_loading = true;
++			if (lvl != _currentLevel || sb != _currentSub) {
++				loadLevel(lvl, sb);
++				// A level's starting monsters belong to its main part (they are made
++				// when the party first arrives there); a sub-level's come from its
++				// scripts. So a sub-level's views start without them.
++				if (sb) {
++					for (int i = 0; i < 30; i++) {
++						if (_monsters[i].block)
++							_levelBlockProperties[_monsters[i].block].flags &= ~7;
++						_monsters[i].block = 0;
++					}
++				}
++			}
++			_currentBlock = blk;
++			_currentDirection = dir;
++			generateBlockDrawingBuffer();
++			drawVcnBlocks();
++			drawSceneShapes(0, 18, flags);
++			FILE *of = fopen(out, "wb");
++			const uint8 *pg = _screen->getCPagePtr(2);
++			for (int y = 0; y < 120; y++)
++				fwrite(pg + y * 320, 1, 176, of);
++			fwrite(_screen->getPalette(0).getData(), 1, 768, of);
++			fclose(of);
++		}
++		if (lf)
++			fclose(lf);
++		quitGame();
++		return Common::kNoError;
++	}
++
+ 	for (bool repeatLoop = true; repeatLoop; repeatLoop ^= true) {
+ 		action = 0;
+ 
