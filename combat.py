@@ -513,13 +513,13 @@ class Combat:
                 rules.inflict_damage(self.game, ci, dmg)
                 if kind.caps_flags & 0x10:
                     rules.status_attack(self.game, ci, rules.FLAG_POISONED, "poisoned", 0, 1,
-                                        rules.EVT_POISON, True)
+                                        rules.EVT_POISON, True, source=m)
                     c.effect_flags &= ~rules.EFFECT_SLOW_POISON
                 if kind.caps_flags & 0x20:
                     rules.status_attack(self.game, ci, rules.FLAG_PARALYSED, "paralyzed", 2, 5,
-                                        rules.EVT_PARALYSIS, True)
+                                        rules.EVT_PARALYSIS, True, source=m)
                 if kind.caps_flags & 0x8000:          # (EOB2's data only) turns to stone
-                    rules.status_attack(self.game, ci, rules.FLAG_PETRIFIED, "PETRIFIED", 2, 0, 0, True)
+                    rules.status_attack(self.game, ci, rules.FLAG_PETRIFIED, "PETRIFIED", 2, 0, 0, True, source=m)
             if not kind.caps_flags & 0x4000:          # (EOB2's data only: 0x4000 strikes on)
                 return
 
@@ -577,7 +577,7 @@ class Combat:
             self.game.show(MSG_MIND_BLAST)
             for ci in range(len(self.game.party)):
                 rules.status_attack(self.game, ci, rules.FLAG_PARALYSED, "paralyzed", 1, 5,
-                                    rules.EVT_PARALYSIS, True)
+                                    rules.EVT_PARALYSIS, True, source=m)
         else:
             import magic
             if not magic.monster_ranged_spell(self.game, m):
@@ -639,7 +639,7 @@ class Combat:
                 game.show(MSG_MIND_BLAST)
                 for ci in range(len(game.party)):
                     rules.status_attack(game, ci, rules.FLAG_PARALYSED, "paralyzed", 1, 5,
-                                        rules.EVT_PARALYSIS, True)
+                                        rules.EVT_PARALYSIS, True, source=m)
         else:
             items = game.items
             item = items.duplicate(-s) if items is not None else 0

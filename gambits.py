@@ -285,6 +285,7 @@ def foes_ahead(game) -> tuple[int, int]:
         return 0, 0
     from game import DELTAS, block_of, turn
     from monsters import MODE_FRIENDLY
+    import reflect
     p = game.player
     dx, dy = DELTAS[p.facing]
     x, y = p.x, p.y
@@ -292,7 +293,7 @@ def foes_ahead(game) -> tuple[int, int]:
         x, y = x + dx, y + dy
         if not game.level.in_bounds(x, y) or not game.level.passable(x, y, turn(p.facing, 2)):
             return 0, 0
-        foes = [m for m in game.monsters.at(block_of(x, y)) if m.mode != MODE_FRIENDLY]
+        foes = [m for m in game.monsters.at(block_of(x, y)) if m.mode != MODE_FRIENDLY and not reflect.is_stone(m)]
         if foes:
             return dist, len(foes)
         if game.monsters.count(block_of(x, y)):
@@ -302,7 +303,9 @@ def foes_ahead(game) -> tuple[int, int]:
 
 def _hostile_at(game, block: int) -> list:
     from monsters import MODE_FRIENDLY
-    return [m for m in game.monsters.at(block) if m.mode != MODE_FRIENDLY and m.hp > 0] if block else []
+    import reflect            # (our change: a stone one is left standing - it may be holding a plate down)
+    return [m for m in game.monsters.at(block)
+            if m.mode != MODE_FRIENDLY and m.hp > 0 and not reflect.is_stone(m)] if block else []
 
 
 def undead_ahead(game, untried: bool = False) -> list:
@@ -400,6 +403,24 @@ def condition_target(game, ci: int, cond: str):
 
 # --- Doing -----------------------------------------------------------------------------
 
+def _would_strike_stone(game, ci: int, item: int) -> bool:
+    """(our change) Would the blow land on a monster turned to stone? (It would crumble.)"""
+    import actions
+    import reflect
+    from game import DELTAS, block_of
+    if not reflect.enabled() or game.combat is None:
+        return False
+    if ci > 1:
+        reach = actions.melee_reach(game, ci, item)
+        if reach is None:
+            return False
+    else:
+        p = game.player
+        reach = block_of(p.x + DELTAS[p.facing][0], p.y + DELTAS[p.facing][1]), None
+    m = game.combat.closest_monster(ci, *reach)
+    return m is not None and reflect.is_stone(m)
+
+
 def _hand_attack(game, ci: int, hand: int, dist: int, do: bool) -> bool:
     import actions
     import inventory
@@ -413,6 +434,8 @@ def _hand_attack(game, ci: int, hand: int, dist: int, do: bool) -> bool:
     if kind == actions.KIND_MELEE:
         if (ci > 1 and actions.melee_reach(game, ci, item) is None) or (ci <= 1 and dist != 1):
             return False                              # (the ranks behind: beside / behind - melee_reach)
+        if _would_strike_stone(game, ci, item):
+            return False
     elif kind == actions.KIND_LAUNCHER:
         if not _has_ammo(game, ci, item):
             return False

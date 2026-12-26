@@ -1023,6 +1023,8 @@ class Camp:
         use_healers = False
         audio.rest_begin()                                 # (our addition) the rest's music; no sound effects
         getattr(g, "ice_storms", []).clear()               # (long over by the time they've rested)
+        import reflect
+        reflect.clear(g)                                   # (and so is Reflect)
         self._rest_audio = True
         if injured and until_healed:
             for ci, c in enumerate(g.party):

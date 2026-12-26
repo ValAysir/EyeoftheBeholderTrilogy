@@ -127,6 +127,8 @@ class Character:
     alignment: int = 0
     portrait: int = 0
     portrait_alt: str = ""             # (our addition) an extra portrait's letter: portrait38b (hud.PORTRAIT_VARIANTS)
+    reflect_ms: int = 0                # (our change) Reflect left, and the shields' cooldown (reflect.py)
+    reflect_cd_ms: int = 0
     food: int = 100
     levels: list[int] = field(default_factory=lambda: [0, 0, 0])
     experience: list[int] = field(default_factory=lambda: [0, 0, 0])

@@ -313,6 +313,8 @@ def use_scroll(game, ci: int, spell: int, hand: int) -> None:
     """Read a scroll or use a wand: cast a spell at caster level 9
     (useMagicScroll)."""
     saved = game.book
+    if saved is not None and saved.casting:
+        return                          # (our fix: "on which character?" is up - answer that first)
     b = Book(ci, list_number(spell)[0], scroll_slot=hand + 1, open=False)
     b.saved = saved
     game.book = b
@@ -400,7 +402,11 @@ def cast_spell(game, spell: int, hand: int, target: int | None = None) -> None:
                     b.selected = 6
         _remember(game, b)
     elif hand != -1:
-        _use_up_hand_item(game, b.char, hand)
+        if s.flags & 0x20 and target is None:
+            # (our change: the original uses the scroll up here, so cancelling loses it)
+            b.unspent = (hand, c.inventory[hand])
+        else:
+            _use_up_hand_item(game, b.char, hand)
     game.show(MSG_CASTS.format(c.name, s.name))
     if game.combat is not None:
         game.combat.last_caster = b.char               # (the combat log: whose spell killed)
@@ -435,12 +441,17 @@ def choose_target(game, ci: int | None) -> None:
     """The answer to "Cast spell on which character?" (None = abort)."""
     b = game.book
     spell, b.casting = b.casting, 0
+    unspent, b.unspent = getattr(b, "unspent", None), None
+    if unspent and ci is not None and game.party[b.char].inventory[unspent[0]] != unspent[1]:
+        ci = None                                   # (the scroll's been moved: nothing is cast)
     if ci is None:
         game.warn(MSG_ABORTED)
         if b.scroll_slot:
             _finish_scroll(game)
         return
     if game.party[ci].flags & 1:
+        if unspent:
+            _use_up_hand_item(game, b.char, unspent[0])
         start_spell(game, spell, ci)
         if b.scroll_slot and game.book is b:
             _finish_scroll(game)

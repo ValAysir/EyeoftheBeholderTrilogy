@@ -528,9 +528,13 @@ def saving_throw(game, ci: int, type_: int) -> bool:
 
 
 def status_attack(game, ci: int, status: int, text: str, save_type: int, duration: int,
-                  restore_event: int, no_refresh: bool) -> None:
+                  restore_event: int, no_refresh: bool, source=None) -> None:
     """Poison, paralyse or petrify a character unless they save
-    (statusAttack). `duration` is in units of 546 ticks."""
+    (statusAttack). `duration` is in units of 546 ticks. (our change:
+    `source`, the monster doing it, for the Medusa Shield's Reflect.)"""
+    import reflect
+    if test_character(game.party[ci], 3) and reflect.bounce_status(game, ci, status, source):
+        return
     if getattr(game, "god_mode", False):
         return
     c = game.party[ci]

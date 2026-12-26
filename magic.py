@@ -145,7 +145,7 @@ def damage_hit(game, fo, times: int, pips: int, base: int, level: int, hurt_mons
     import spells
     flags = fo.flags
     save_type, save_effect = (4, 0) if flags & 8 else (5, 3)
-    dmg_flags = spells.spell_table()[fo.callback].damage_flags | (0x800 if fo.attacker >= 0 else 0)
+    dmg_flags = spells.spell_table()[fo.callback].damage_flags | (0x800 if fo.attacker >= 0 or fo.reflected else 0)
     level = level or 1
     combat = game.combat
     party = combat.party_block
@@ -199,7 +199,19 @@ def _status_hit_block(game, fo, status: int) -> bool:
 def hit(game, fo) -> bool:
     """A flying spell's effect where it is (its spell's end callback: the game's
     T.SPELL_HIT names it, _hit_<name>). True ends the flight."""
-    fn = globals().get(f"_hit_{T.SPELL_HIT.get(fo.callback)}")
+    import reflect
+    name = T.SPELL_HIT.get(fo.callback)
+    if reflect.enabled() and fo.attacker < 0:       # (our change: the Medusa Shield)
+        if fo.block == game.combat.party_block:
+            if fo.reflected:                        # (on its way out again)
+                return False
+            if reflect.bounce_spell(game, fo):
+                return fo.source is None            # (a trap's: blocked; else back it goes)
+        elif fo.reflected and name in reflect.PARTY_ONLY:
+            return reflect.hit_monsters(game, fo, name)
+        elif fo.reflected and name == "monster_fireball1":
+            return damage_hit(game, fo, 12, 10, 6, 0)       # (the party's mystic defense isn't theirs)
+    fn = globals().get(f"_hit_{name}")
     return fn(game, fo) if fn is not None else False
 
 
@@ -459,7 +471,8 @@ def monster_spell_v2(game, m, spell: int) -> bool:
     import spells
     if not 0 <= spell < len(T.MAGIC_OBJECTS):
         return False
-    launch(game, -1, spell, m.block, m.pos, m.dir)
+    if launch(game, -1, spell, m.block, m.pos, m.dir):
+        game.flying[-1].source = m                  # (our change: who to reflect it back to)
     sound = spells.spell_table()[T.MAGIC_OBJECTS[spell][0]]
     audio.env_sound(game, T.SPELL_SOUNDS[sound.number], m.block)
     return True

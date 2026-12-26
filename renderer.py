@@ -314,7 +314,7 @@ class ClassicRenderer(Renderer):
                         caster.disabled_slots & 4, tuple(book.slots(game)[book.level * 10:book.level * 10 + 10]))
         detect = bool(getattr(game, "party_effects", 0) & 2)
         hud_key = (tuple((c.flags, c.hp, c.hp_max, c.portrait, getattr(c, "portrait_alt", ""), c.name, tuple(c.inventory), c.disabled_slots,
-                          c.food, c.armor_class, c.damage_taken, tuple(c.slot_status[:2]), c.effect_flags,
+                          c.food, c.armor_class, c.damage_taken, getattr(c, "reflect_ms", 0) > 0, tuple(c.slot_status[:2]), c.effect_flags,
                           c.strength, tuple(c.effects_remainder[1::2]) if hasattr(c, "effects_remainder") else ()) for c in party),
                    getattr(game, "party_effects", 0) & 0x8400,
                    tuple(_shown(game)[-3:]), inv, getattr(game, "inventory_page", 1), game.hand,
@@ -625,6 +625,7 @@ class EnhancedRenderer(ClassicRenderer):
     def _cooldown_key(self, game):
         if not self.LAYOUT.get("cooldown_sweep"):
             return None
+        import reflect
         import rules
         out = []
         for c in game.party:
@@ -634,6 +635,9 @@ class EnhancedRenderer(ClassicRenderer):
                                            rules.book_cooldown(c))))
             else:
                 out.append(None)
+            wait = getattr(c, "reflect_cd_ms", 0)      # (our change: the Medusa Shield's sweep)
+            if wait:
+                out.append(round(wait * self.COOLDOWN_STEPS / reflect.COOLDOWN_MS))
         return tuple(out)
 
     def _after_view(self, rec) -> None:

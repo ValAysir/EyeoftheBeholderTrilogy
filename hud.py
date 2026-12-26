@@ -38,6 +38,8 @@ hit-point bar under the portrait at (15, 44), 38 wide.
 
 from __future__ import annotations
 
+from types import SimpleNamespace
+
 import dataclasses
 import re
 import struct
@@ -597,7 +599,11 @@ def _cooldown_sweep(buf, c, hand, sx, sy, items, item, hand_ok) -> bool:
         rec.cooldown(sx, sy, 31, 16, 1.0)              # (not usable at all: all dark, no sweep)
         return True
     frac = None
-    if c.disabled_slots & (1 << hand):
+    import reflect
+    if reflect.is_shield(None if items is None else SimpleNamespace(items=items), item) \
+            and getattr(c, "reflect_cd_ms", 0):         # (our change: the Medusa Shield's cooldown)
+        frac = min(1.0, c.reflect_cd_ms / reflect.COOLDOWN_MS)
+    elif c.disabled_slots & (1 << hand):
         frac = rules.hand_cooldown(c, hand)
     elif c.disabled_slots & 4 and item and items is not None:
         it = items.items[item] if 0 < item < len(items.items) else None

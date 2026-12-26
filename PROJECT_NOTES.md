@@ -2695,3 +2695,17 @@ really has; it goes with the op as fx's third item and the compositor leaves the
 Command -24 with -11 (oeob_changeDirection) turns whatever's flying in the script's square; only -15 (the party) was done.
 EOB2 level 12 (Azure Tower 3): thrown things now come down on the pad the middle plates choose, not the last one; also
 its four squares round (9, 23), and EOB1's levels 7, 9, 10 and 12, which use it too.
+
+### The Medusa Shield's Reflect; scrolls given back on cancel (2026-12-26; reflect.py, tests/test_eob2_reflect)
+
+Our change (EOB2). The Polished / Medusa Shield (item type 57), used from a hand: Reflect on everyone who can act,
+12 s, 30 s cooldown shared by all the shields. A petrifying bite turns the monster to stone (no save), paralysis holds
+it, poison is stopped, its spells fly back, a trap's spell is stopped. Anyone can hold it in the off hand, also beside
+a two-handed weapon or a spellbook. Our fix: it now gives its AC there (the port left type 57 out).
+
+The puzzle it's for is on LEVEL13 (Azure Tower 4): plates (9,16), (13,16), (11,14), (11,18), door (16,13). Any monster
+holds a plate, so a stone medusa does. Petrification is the bite (it must hit and do damage; Stoneskin stops it).
+Gambits leave stone monsters alone (a hit crumbles them).
+
+Our change (all games): a scroll, magic dust or wand that asks "which character?" is used up when answered, not when
+read; cancelling gives it back.

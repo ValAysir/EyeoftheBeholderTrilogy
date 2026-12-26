@@ -406,6 +406,7 @@ def extras_of(game) -> dict:
                                                       "portrait_pool": _pool_face(w),
                                                       "identify": _identify_slots(w)}
                         for w in getattr(game, "reserve", [])],
+            "reflect": [[getattr(c, "reflect_ms", 0), getattr(c, "reflect_cd_ms", 0)] for c in game.party[:6]],
             "gambits": [gambits.to_json(c) for c in game.party[:6]],
             "hp_carry": [getattr(c, "hp_carry", 0) for c in game.party[:6]],
             "portrait_alt": [getattr(c, "portrait_alt", "") for c in game.party[:6]],
@@ -529,6 +530,8 @@ def load_save(data_dir, data: bytes, extras: dict | None = None, load_graphics: 
                 game.items.items.append(Item(*t))
         for c, data in zip(game.party, extras.get("gambits", [])):
             gambits.from_json(c, data)
+        for c, (left, wait) in zip(game.party, extras.get("reflect", [])):
+            c.reflect_ms, c.reflect_cd_ms = int(left), int(wait)
         for c, carry in zip(game.party, extras.get("hp_carry", [])):
             c.hp_carry = int(carry)
         for c, alt in zip(game.party, extras.get("portrait_alt", [])):

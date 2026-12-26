@@ -6,6 +6,7 @@ Buffs are general: one icon per kind of bonus, as the user's spell sheet (Spells
     hit_roll     Bless, Prayer (party effects), Aid
     haste        Haste (and a potion of speed)
     stoneskin    Stoneskin (while it has hits left)
+    reflect      the Medusa Shield's Reflect (our change, reflect.py)
 Debuffs: poisoned, paralyzed, petrified, starving (no food), unconscious (hit points under 1, not dead), cursed
 (an equipped cursed item). Fear, blind, slowed, charmed, energy drain and diseased have pictures but the game has
 no such conditions yet; dead has no icon.
@@ -62,6 +63,8 @@ def icons_for(c, items=None, party_effects: int = 0) -> list:
         out.append("haste")
     if rem[1]:
         out.append("stoneskin")
+    if getattr(c, "reflect_ms", 0) > 0 and not c.flags & 8:      # (our change: the Medusa Shield)
+        out.append("reflect")
     return out
 
 

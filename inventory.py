@@ -79,6 +79,9 @@ def usable(game, ci: int, item: int) -> bool:
     """Can this character's class use the item? (itemUsableByCharacter)"""
     if not item:
         return True
+    import reflect
+    if reflect.is_shield(game, item):          # (our change) the Medusa Shield is anyone's
+        return True
     t = _type(game, item)
     return bool(t and (t.allowed_classes & 0xFF) & party.CLASS_FLAGS[game.party[ci].cls])
 
@@ -92,6 +95,9 @@ def hand_usable(game, ci: int, hand: int) -> bool:
     if hand == 0:
         return not first or usable(game, ci, first)
     second = c.inventory[1]
+    import reflect
+    if reflect.is_shield(game, second):        # (our change) beside a two-handed weapon too
+        return True
     t1 = _type(game, first) if first else None
     if t1 and t1.hands == 2:
         return False
@@ -136,6 +142,7 @@ def can_put(game, ci: int, slot: int, item: int) -> bool:
 def recalc_armor_class(game, ci: int) -> None:
     """Armour class from dexterity, worn armour, shield, bracers and rings
     (lower is better). (recalcArmorClass)"""
+    import reflect
     c = game.party[ci]
     ac = 10 + DEX_AC_MOD[max(0, min(24, c.dexterity))]
     for i, slot in enumerate((SLOT_ARMOR, 0, 1, SLOT_BRACERS)):
@@ -148,8 +155,9 @@ def recalc_armor_class(game, ci: int) -> None:
         if t is None:
             continue
         type_id = _item(game, item).type
-        if not ((t.allowed_classes & 0xFF) & party.CLASS_FLAGS[c.cls]) or t.extra & 0x7F \
-                or (1 <= i <= 2 and type_id != TYPE_SHIELD):
+        mirror = reflect.is_shield(game, item)      # (our fix: EOB2 counts its type 57 in a hand too)
+        if not (mirror or (t.allowed_classes & 0xFF) & party.CLASS_FLAGS[c.cls]) or t.extra & 0x7F \
+                or (1 <= i <= 2 and type_id != TYPE_SHIELD and not mirror):
             continue                        # only shields count when held
         ac += t.armor_class
         ac -= _item(game, item).value       # enchantment

@@ -104,7 +104,10 @@ def use_hand(game, ci: int, slot: int) -> None:
     it = game.items.items[item]
     kind = kind_of(game, item)
     value = it.value
-    if kind in (KIND_WORN, KIND_RING):
+    import reflect
+    if reflect.is_shield(game, item):          # (our change: the original only says it's worn)
+        reflect.activate(game, ci)
+    elif kind in (KIND_WORN, KIND_RING):
         game.show(MSG_WORN)
     elif kind in (KIND_MELEE, KIND_THROWN, KIND_LAUNCHER):
         use_weapon(game, ci, slot, item)
@@ -462,7 +465,9 @@ def drink_potion(game, ci: int, slot: int, drinker: int | None = None) -> None:
     elif effect == 2:                               # extra healing
         rules.modify_hit_points(game, ci, rules.roll_dice(rng, 3, 8, 3))
     elif effect == 3:                               # poison (a saving throw avoids it)
-        rules.status_attack(game, ci, rules.FLAG_POISONED, "poisoned", 0, 1, rules.EVT_POISON, True)
+        import reflect
+        rules.status_attack(game, ci, rules.FLAG_POISONED, "poisoned", 0, 1, rules.EVT_POISON, True,
+                            source=reflect.OWN)     # (our change: your own drink isn't reflected)
         c.effect_flags &= ~rules.EFFECT_SLOW_POISON
         if c.flags & rules.FLAG_POISONED:
             return

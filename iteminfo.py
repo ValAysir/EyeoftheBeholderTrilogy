@@ -45,6 +45,7 @@ S_ARMOR = "Armor class better by {}"
 S_ARMOR_NOW = " (worn now: by {})"
 S_CANT_USE = "{} can't use it."
 S_DPT = "Damage per turn in hand: {} (now {})"
+S_REFLECT = "Use: Reflect for the party, 12s."
 S_FOOD = "Food: restores {}%."
 _AMMO_NAMES = {16: "arrows", 18: "rocks"}
 
@@ -107,7 +108,8 @@ def describe(game, ci: int, item: int) -> list[str]:
     name = items.name(item)
     if len(name) + 1 > LINE_CHARS and " " in name:      # (a long scroll: "Scroll of ...", its kind is in "For ...")
         name = name.split(" ", 1)[1]
-    who = _classes(t)
+    import reflect
+    who = "" if reflect.is_shield(game, item) else _classes(t)     # (our change: the shield is anyone's)
     lines = [f"{name}. {who}" if who and len(name) + len(who) + 2 <= LINE_CHARS else name + "."]
     if who and len(lines[0]) == len(name) + 1:
         lines.append(who)
@@ -130,7 +132,9 @@ def describe(game, ci: int, item: int) -> list[str]:
             w = items.items[worn]
             s += S_ARMOR_NOW.format(-items.types[w.type].armor_class + _known_value(w))
         lines.append(s + ".")
-    elif kind == actions.KIND_FOOD:
+    if reflect.is_shield(game, item):                   # (our change)
+        lines.append(S_REFLECT)
+    if kind == actions.KIND_FOOD:
         lines.append(S_FOOD.format(it.value))
     if not can:
         lines.append(S_CANT_USE.format(c.name))

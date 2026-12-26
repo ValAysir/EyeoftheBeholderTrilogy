@@ -10,7 +10,7 @@ WINDOWS = sys.platform.startswith("win")
 # Every module of the game, since many are imported inside functions.
 MODULES = [
     "actions", "adlib", "amiga", "assets", "audio", "camp", "chargen", "combat", "controllers", "display", "drawlist",
-    "formats", "gambits", "game", "gamepad", "music", "widescreen", "hires", "wallview", "hires_pygame", "hud", "inventory", "items",
+    "formats", "gambits", "game", "gamepad", "reflect", "music", "widescreen", "hires", "wallview", "hires_pygame", "hud", "inventory", "items",
     "iteminfo", "journal", "speech", "games.eob1.speech_data", "launcher", "launcher_options", "launcher_layout", "launcher_ui", "segacd", "segaseq", "segaseq_tables", "segavdp", "segaplayer", "segaviewer", "segacut", "segaending", "statusicons", "segatext", "movies", "transitions",
     "magic", "menus",
     "faces", "monsters", "npc", "npc_eob2", "opl", "transfer", "pak", "party", "paths", "renderer", "rules", "saveload", "scene",

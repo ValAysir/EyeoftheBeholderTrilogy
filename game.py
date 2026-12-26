@@ -132,6 +132,8 @@ class Flying:
     thrown_by_party: bool = True
     attacker: int = -1       # who threw or fired it (-1: a trap)
     weapon: int = 0          # the bow or sling that fired it
+    source: object = None    # (our change) the monster whose spell it is, and whether
+    reflected: bool = False  # Reflect has turned it back (reflect.py)
     # Flying spells (see magic.py): which kind (-1 = an item), behaviour
     # flags, sprite in THROWN.CPS, and the spell whose effect it carries.
     magic: int = -1
@@ -1012,6 +1014,8 @@ class Game:
                 self.finale_due = False
             return
         rules.update_char_timers(self, dt_ms)
+        import reflect
+        reflect.update(self, dt_ms)            # (our change: the Medusa Shield)
         if self.walls_of_force:                # (EOB2: updateWallOfForceTimers)
             for w in list(self.walls_of_force):
                 w[2] -= dt_ms
