@@ -6,6 +6,10 @@ a widescreen layout, full controller support and a set of modern additions.
 
 ![The enhanced view in the wide layout](docs/screenshots/enhanced.webp)
 
+**Watch it in action** (YouTube):
+
+[![Watch the video on YouTube](https://img.youtube.com/vi/TEFjWsj76MU/hqdefault.jpg)](https://youtu.be/TEFjWsj76MU)
+
 **You need your own copy of the games.** No original game files are included here. The Steam or GOG version is all you
 need; see [Getting the game files](#getting-the-game-files).
 
