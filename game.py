@@ -626,10 +626,17 @@ class Game:
         visited = self.visited_here()
         lvl = self.level
         marks: dict[int, int] = {}
+        import journal as J
+        key_item = getattr(J._content(), "key_item", None)     # (our addition: EOB2's, marked blue)
+        wanted = []
         if self.items is not None:
             for block in list(self.items.queues):
-                if 0 <= block < 1024 and visited[block] and any(
-                        self.items.items[o].pos < 4 for o in self.items.ring(block)):
+                if not 0 <= block < 1024:
+                    continue
+                here = [self.items.items[o] for o in self.items.ring(block)]
+                if key_item is not None and any(map(key_item, here)):
+                    wanted.append(block)
+                if visited[block] and any(it.pos < 4 and not (key_item and key_item(it)) for it in here):
                     marks[block] = self.MAP_ITEM
         info = lvl.info
         decorated = {w.wall_id for w in info.walls if w.decoration >= 0 or w.special} if info else set()
@@ -642,6 +649,21 @@ class Game:
                 n = (y + dy) * 32 + (x + dx)
                 face = lvl.face(x, y, side) if lvl.in_bounds(x, y) else 0
                 if lvl.in_bounds(x + dx, y + dy) and visited[n] and (face in decorated or is_door(face)):
+                    marks[n] = marks.get(n, 0) | self.MAP_TODO
+        places = getattr(J._content(), "places", None)
+        if places is not None and getattr(self, "journal", None) is not None:
+            wanted += places(self)
+        for b in wanted:                  # (our addition) once the party has been next to it
+            x, y = b % 32, b // 32
+            if visited[b]:
+                marks[b] = marks.get(b, 0) | self.MAP_TODO
+                continue
+            for side, (dx, dy) in DELTAS.items():
+                if not (lvl.in_bounds(x, y) and lvl.in_bounds(x + dx, y + dy)):
+                    continue
+                n = (y + dy) * 32 + (x + dx)
+                face = lvl.face(x, y, side)
+                if visited[n] and (not face or face in decorated or is_door(face)):
                     marks[n] = marks.get(n, 0) | self.MAP_TODO
         return marks
 
@@ -685,6 +707,12 @@ class Game:
             return
         audio.level_music(self.level_number, self.boss_fight(), block_of(self.player.x, self.player.y))
 
+    def note_used(self, block: int) -> None:
+        """(our addition) A script here took the item in hand."""
+        journal = getattr(self, "journal", None)
+        if journal is not None:
+            journal.note(f"used:{self.level_number}:{block}")
+
     def mark_visited(self) -> None:
         """The party's square goes on the automap."""
         x, y = self.player.x, self.player.y
@@ -721,6 +749,10 @@ class Game:
             for n in {self.level_number, *self.saved_levels}:
                 journal.note(f"level:{n}")
             self._note_puzzle_walls(journal)
+            import journal as J
+            observe = getattr(J._content(), "observe", None)
+            if observe is not None:              # (our addition) the game's own facts
+                observe(self, journal)
         if journal is None or party is None:
             return
         carried = []

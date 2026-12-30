@@ -460,6 +460,9 @@ class ScriptRunner:
     def op_delete_item(self, p):                      # -19
         c = self._s8(p); p += 1
         host = self.host
+        used = getattr(host, "note_used", None)       # (our addition: the journal and the map's marks)
+        if used is not None and c == -1 and host.hand:
+            used(self.block)
         if c == -1:                                   # the item in hand
             if host.hand and host.items is not None:
                 host.items.free(host.hand)

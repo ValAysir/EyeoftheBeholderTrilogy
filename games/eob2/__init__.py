@@ -196,6 +196,15 @@ def recognise(path: Path) -> bool:
             and not (Path(path) / "EOBDATA1.PAK").exists())
 
 
+# (our addition) The places by the cluebook's names, for the saves and the journal. Levels 3's
+# two sub-levels are two places (the gargoyles' catacomb, then the giant ants').
+PLACES = {1: "Catacomb Level 1", 2: "Catacomb Level 2", 3: "Catacomb Level 3", (3, 1): "Catacomb Level 4",
+          4: "Forest", 5: "Temple Level 1", 6: "Temple Level 2", 7: "Silver Tower Level 1",
+          8: "Silver Tower Level 2", 9: "Silver Tower Level 3", 10: "Azure Tower Level 1",
+          11: "Azure Tower Level 2", 12: "Azure Tower Level 3", 13: "Azure Tower Level 4",
+          14: "Frost Giant Prison", 15: "Crimson Tower Level 1", 16: "Crimson Tower Level 2"}
+
+
 GAME = GameDef(
     id="eob2",
     title="Eye of the Beholder II: The Legend of Darkmoon",
@@ -221,5 +230,6 @@ GAME = GameDef(
     rest_abort=rest_abort,
     defeat_extra=defeat_extra,
     parse_level=parse_level_file,
+    places=PLACES,
     playable=True,                # (E12)
 )

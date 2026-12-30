@@ -48,6 +48,7 @@ from __future__ import annotations
 import games
 
 import json
+import re
 import time
 import struct
 from pathlib import Path
@@ -703,13 +704,38 @@ def import_original(data_dir) -> None:
         _write_index(index)
 
 
+_OLD_DEFAULT = re.compile(r"(?:Level |Lv)(\d+) \d{1,2} \w{3} \d\d:\d\d")
+
+
+def shown_name(name: str, sub: int | None) -> str:
+    """(our addition) A save's name as listed: one still under the old default
+    ("Level 4 8 Nov 11:12") shows its place's name, in a game that has them."""
+    m = _OLD_DEFAULT.fullmatch(name)
+    if not m or not games.current().places:
+        return name
+    return games.short_place_name(int(m.group(1)), sub or 0, 19)          # (19: menus.NAME_MAX)
+
+
+def _listed(slot: int, name: str) -> str:
+    """shown_name() for a slot (level 3's two places are told apart by its file)."""
+    m = _OLD_DEFAULT.fullmatch(name)
+    sub = 0
+    if m and m.group(1) == "3" and games.current().places:
+        try:
+            from party import parse_save
+            sub = parse_save(slot_file(slot).read_bytes(), _layout()).sub
+        except (OSError, ValueError, IndexError, struct.error):
+            pass
+    return shown_name(name, sub)
+
+
 def slot_names() -> list[str | None]:
     """Each slot's name (None = empty)."""
     index = _read_index()
     names = []
     for s in range(NUM_SLOTS):
         entry = index.get(str(s))
-        names.append(entry["name"] if entry and slot_file(s).exists() else None)
+        names.append(_listed(s, entry["name"]) if entry and slot_file(s).exists() else None)
     return names
 
 
@@ -773,7 +799,7 @@ def latest_slot() -> tuple[int, str] | None:
                 continue
         if best is None or when > best[0]:
             best = (when, s, entry.get("name", ""))
-    return (best[1], best[2]) if best else None
+    return (best[1], _listed(best[1], best[2])) if best else None
 
 
 def load_slot(data_dir, slot: int, load_graphics: bool = False):

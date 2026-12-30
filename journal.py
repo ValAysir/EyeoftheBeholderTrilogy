@@ -50,7 +50,7 @@ Pure Python, no Pygame.
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 DISCOVER_RANGE = 2                   # squares (either way) from a quest's site
 DONE_SOUND = 28                      # (what the original plays on finishing one)
@@ -64,6 +64,8 @@ class Objective:
     text: str
     added: tuple                     # shown once any of these facts holds (() = from the start)
     done: str                        # ticked off when this fact holds
+    count: tuple = ()                # (our addition) (prefix, total): until ticked, "(n/total)" - n the
+                                     # facts that start with prefix
 
 
 @dataclass(frozen=True)
@@ -186,6 +188,7 @@ class Journal:
             if q.start is not None and q.start not in facts:
                 continue
             objs = [(o, o.done in facts) for o in q.objectives if not o.added or facts.intersection(o.added)]
+            objs = [(_counted(o, facts), d) if o.count and not d else (o, d) for o, d in objs]
             out.append((q, all(d for _, d in objs) and len(objs) == len(q.objectives), objs))
         return out
 
@@ -226,6 +229,13 @@ class Journal:
             seen = data.get("seen")
             j.seen = None if seen is None else {str(e) for e in seen}
         return j
+
+
+def _counted(objective, facts):
+    """(our addition) The objective with how many of its things are found."""
+    prefix, total = objective.count
+    n = sum(1 for f in facts if f.startswith(prefix))
+    return replace(objective, text=f"{objective.text} ({min(n, total)}/{total})")
 
 
 def _flags17(flags) -> int:

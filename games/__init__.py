@@ -89,6 +89,7 @@ class GameDef:
     boss_fight: Callable = None          # (E11a, our addition) (game) -> True: the boss fight's music
     end_sequence: Callable = None        # (E8) after play ends with the finale: (SeqScreen, game, skipper) -> a
                                          # sequence played full screen (None: nothing more)
+    places: dict = None         # (our addition) level (or (level, sub-level)) -> the place's name
     playable: bool = True       # (False while a game is still being added)
     engine: str = "eob"         # (EOB3) "eob": this engine; "aesop": the game runs its own scripts (aesop/)
 
@@ -115,6 +116,21 @@ def select(game_id: str) -> GameDef:
 
 def current() -> GameDef:
     return _current
+
+
+def place_name(level: int, sub: int = 0) -> str:
+    """(our addition) What the current game calls a level: the place's name
+    (EOB2's "Azure Tower Level 3"), else "Level N"."""
+    places = current().places or {}
+    return places.get((level, sub)) or places.get(level) or f"Level {level}"
+
+
+def short_place_name(level: int, sub: int, limit: int) -> str:
+    """(our addition) place_name() for a save's name, at most `limit` letters."""
+    name = place_name(level, sub)
+    if len(name) > limit:
+        name = name.replace("Level", "Lvl")
+    return name[:limit]
 
 
 def text(name: str, default: str) -> str:

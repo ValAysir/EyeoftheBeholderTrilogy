@@ -2709,3 +2709,25 @@ Gambits leave stone monsters alone (a hit crumbles them).
 
 Our change (all games): a scroll, magic dust or wand that asks "which character?" is used up when answered, not when
 read; cancelling gives it back.
+
+## EOB2's places by name in saves and the journal (2026-12-27, user's request)
+
+- `games.place_name(level, sub)` / `short_place_name` (GameDef.places; EOB2's in
+  games/eob2 PLACES, the cluebook's names). Level 3 sub 1 is Catacomb Level 4;
+  6 is Temple Level 2; 14 the Frost Giant Prison. EOB1 keeps "Level N".
+- A default save name is the place alone (19 letters: no room for the time;
+  the two long towers say "Lvl"). Older default names are renamed only as listed
+  (saveload.shown_name); names the player typed are untouched.
+- Test: tests/test_eob2_levelnames.py. (Run test_games, test_save_dirs and
+  test_menus from a fresh tests/_out: left-overs there fail them.)
+
+## EOB2's added journal steps and map marks (2026-12-30, user's playthrough)
+
+- games/eob2/journal_data.py: the new MAIN_QUESTS objectives; observe(game,
+  journal) notes their facts (carried items, flags, puzzle walls); key_item()
+  and places() feed Game.map_marks' blue. Marks show only once a square beside
+  the thing has been visited (the user's choice). Game.note_used (script op -19
+  on the hand) records where a ring was used.
+- "Crystal Rings" = the crimson rings; "Crystal Shield" = the seal at (22,13)
+  on level 6. The Talon is matched by name (a +4 long sword is also type 1
+  value 4). Test: tests/test_eob2_marks.py.

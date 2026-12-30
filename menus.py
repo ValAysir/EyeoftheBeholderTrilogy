@@ -37,6 +37,7 @@ the camp (game.camp), so the game's loop and renderer handle it the same.
 
 from __future__ import annotations
 
+import games
 import hud as H
 import saveload
 from camp import TICK, Event, menu_box, text
@@ -253,13 +254,17 @@ def select_slot(view):
 
 def default_name(game, now=None) -> str:
     """(our addition) A name for a save given none (Enter on an empty name -
-    e.g. with a controller): the level and the time, "Level 3 8 Nov 11:12"."""
+    e.g. with a controller): the level and the time, "Level 3 8 Nov 11:12".
+    A game that names its places (EOB2) gives the place alone - there isn't
+    room for the time too."""
     import datetime
     d = now or datetime.datetime.now()
     n = getattr(game, "level_number", None)
     stamp = f"{d.day} {d:%b %H:%M}"
     if n is None:
         return stamp
+    if games.current().places:
+        return games.short_place_name(n, getattr(getattr(game, "level", None), "sub", 0), NAME_MAX)
     name = f"Level {n} {stamp}"
     return name if len(name) <= NAME_MAX else f"Lv{n} {stamp}"[:NAME_MAX]
 

@@ -46,6 +46,7 @@ from dataclasses import dataclass
 
 import audio
 import combat
+import games
 import hud as H
 import rules
 import spells
@@ -60,7 +61,6 @@ S_JOURNAL, TITLE_JOURNAL = "Journal", "Journal:"
 JOURNAL_TABS = ("Quests", "Side Quests", "Log")      # (Log: the messages so far, newest last)
 TAB_LOG = 2
 S_NOTHING_YET = "Nothing written here yet."
-S_LEVEL = "Level {}"
 S_DONE, S_OPEN = "[X]", "[ ]"
 # (our addition) "Rest Until Healed": Rest Party without its questions - the
 # healers heal, the rest goes on until nobody is hurt - and the hours pass
@@ -372,7 +372,7 @@ class JournalView:
         if g is None or getattr(g, "journal", None) is None:
             return []
         if tab == 1:
-            return [(f"{S_LEVEL.format(q.level)}: {q.title}", d, q.hint)
+            return [(f"{games.place_name(q.level)}: {q.title}", d, q.hint)
                     for q, d in g.journal.side_quests(g.flags)]
         return g.journal.quests(g.flags)
 

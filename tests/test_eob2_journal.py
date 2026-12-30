@@ -119,7 +119,14 @@ if DATA2:
     def story(levels=(), events=()):
         j = J.Journal()
         j.events = {f"level:{n}" for n in levels} | set(events)
-        return {q.key: (d, [(o.key, od) for o, od in objs]) for q, d, objs in j.quests([0] * 18)}
+        # (the climbs and the story's own steps; the added ones are test_eob2_marks.py's)
+        climbs = ("temple", "upper", "catacombs", "silver", "azure", "crimson", "dran")
+        out = {}
+        for q, _d, objs in j.quests([0] * 18):
+            mine = [(o.key, od) for o, od in objs if o.key in climbs]
+            total = [o for o in q.objectives if o.key in climbs]
+            out[q.key] = (len(mine) == len(total) and all(od for _k, od in mine), mine)
+        return out
 
     expect("EOB2's main quests in order", [q.title for q in J.MAIN_QUESTS],
            ["Answer Khelben's Summons", "The Temple of Darkmoon", "The Three Towers", "Defeat Dran"])
