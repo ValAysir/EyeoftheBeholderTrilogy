@@ -199,51 +199,42 @@ class Host:
         except Exception as exc:                    # noqa: BLE001 (no audio device: silence)
             print(f"[eob3] no sound ({exc})")
 
-    REST_MUSIC = ("camp",)                          # (music files, as EOB1/2's: music/camp.ogg)
+    @property
+    def tracks(self):
+        """(our addition) The music files (aesop.tracks3): with the enhanced graphics only."""
+        if getattr(self, "_tracks", None) is None:
+            import paths
+            from aesop import tracks3
+            dirs = [Path(d) for d in paths.hires_dirs(None, "eob3")] if self.hires is not None else []
+            self._tracks = tracks3.Tracks(self, dirs)
+        return self._tracks
 
     def rest_begin(self) -> None:
         """(our addition, as EOB1/2's audio.rest_begin) A rest: no sound effects, and the camp's
         music - the enhanced graphics' music file (EOB3's own, else EOB1's or EOB2's), else the
         character creation theme."""
+        from aesop import tracks3
         self.resting = True
-        self._rest_file = False
         if not self.mixer_ok:
             return
         for v in self.voices:
             v.stop()
         if self.music_percent <= 0:
             return
-        path = self._rest_music()
-        if path is not None:
-            self.stop_music()
-            try:
-                self.pg.mixer.music.load(str(path))
-                self.pg.mixer.music.set_volume(self.music_percent / 100)
-                self.pg.mixer.music.play(-1, fade_ms=600)
-                self._rest_file = True
-                return
-            except Exception as exc:                # noqa: BLE001 (a bad file: the theme)
-                print(f"[eob3] rest music {path}: {exc}")
+        self.stop_music()
+        if self.tracks.play(tracks3.CAMP):
+            return
+        self.tracks.hold(True)
         theme = self._resource("CHGEA")
         if theme is not None:
             self.play_music(theme, -1)
 
-    def _rest_music(self):
-        if self.hires is None:                      # (music files go with the enhanced graphics)
-            return None
-        import music
-        import paths
-        dirs = [Path(d) for d in paths.hires_dirs(None, "eob3")]
-        dirs += [d.parent / g for g in ("eob1", "eob2") for d in dirs if d.name.lower() == "eob3"]
-        return music.MusicFiles(dirs).find(self.REST_MUSIC)
-
     def rest_end(self) -> None:
-        self.resting = False
-        if getattr(self, "_rest_file", False):
-            self._rest_file = False
-            self.pg.mixer.music.fadeout(600)
-        else:
-            self.stop_music()
+        self.resting = False                       # (the level's track comes back by itself: tracks3.tick)
+        self.stop_music()
+        if self.mixer_ok and self.tracks.box.playing is not None \
+                and self.tracks.box.playing == self.tracks.cues.get("camp"):
+            self.tracks.stop()
 
     def play_effect(self, clip: bytes, index: int = -1) -> None:
         if not self.mixer_ok or not clip or self.resting:
@@ -370,7 +361,7 @@ class Host:
         from aesop.runtime import Quit
         hud = self._eob2_side(eob2)
         theme = self._resource("CHGEA")
-        if theme is not None:
+        if not self.tracks.play("chargen") and theme is not None:      # (our addition: its music file)
             self.play_music(theme, -1)
         try:
             with self._classic():
@@ -379,6 +370,7 @@ class Host:
                                    experience=eob3_party.eob3_experience)
         finally:
             self.stop_music()
+            self.tracks.stop()
         if made is False:
             raise Quit()
         if not made:
@@ -477,6 +469,7 @@ class Host:
         self.film_frames = self.film_frames + [0]
         self.film_music_stopped = self.film_music_stopped + [self.music_cue is not None]
         self.stop_music()
+        self.tracks.stop()
         self.pg.mouse.set_visible(False)            # (step 111 review: no system pointer over a film)
         self._system_pointer = False
         try:
@@ -750,7 +743,7 @@ class Host:
         if self.mixer_ok:
             for v in self.voices:
                 v.stop()
-        self.resting = self._rest_file = False
+        self.resting = False
         self.gambit_queue = []
         self.gambit_target = None
         self.gambits_page, self.page_sheet, self._page_open_on = False, None, None
@@ -1252,6 +1245,7 @@ class Host:
         self.thrown.tick()
         self.saves3.tick()
         self.journal.tick()
+        self.tracks.tick()
         self._start_tick()
         self._gambit_inputs()
         self._gambits_tick(ms)
@@ -2081,6 +2075,7 @@ class Host:
 
     def close(self) -> None:
         self.stop_music()
+        self.tracks.stop()
         self.display.uninstall()
         self.pg.display.quit()
 

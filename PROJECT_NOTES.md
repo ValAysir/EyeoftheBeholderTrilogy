@@ -2783,7 +2783,7 @@ read; cancelling gives it back.
 8. Automap "to do" marks (step 48; blue marks as EOB2's).
 9. (done, see below) Stone camp and menu boxes (steps 20-26).
 10. Preferences in the game: music volume, buttons, rumble, combat log (EOB3 uses what EOB1/2 set).
-11. Replacement music files, level and boss music (steps 15, 17).
+11. (done, see below) Replacement music files, level and boss music (steps 15, 17).
 12. Extra lettered portraits, 38b... (step 47).
 13. (done, see below) Thrown items returning to the hand.
 14. The cone of cold's vortex (do_ice). (The dead skull is done.)
@@ -2908,3 +2908,14 @@ Only the enhanced looks: the original graphics are as they were.
 - Not done: no "to do" marks on the map (gap 8). Not checked by playing: only Fflar's and the sage's scenes were
   run for real; the other facts are from reading the scripts.
 - dialogue_eob3.txt isn't in the repository (.gitignore, as dialogue.txt): it holds the original's whole script.
+
+### EOB3's music files (2026-12-31; aesop/tracks3; tests/test_eob3_tracks)
+
+- The user's tracks, hires/eob3/music: one a level, the lich's fight, the Bhaalspawn's, a rest in camp, character
+  creation. Found by the place's name (tracks3.NAMES, CUES); the number in front is only their order, NOT the
+  level: "01. Burial Glen" is level 3, "02. Warriors Tomb 1" level 1. music.py's names work too (level01 ...).
+- With the enhanced graphics only, as EOB1/2's. The volume and the camp's "Turn Sounds Off" apply.
+- EOB3's own cues (load_music / play_sequence ... unload_music: its scenes) pause the level's track.
+- A fight is on once the level's byte says it's begun (lich_encountered, god_encountered) and while its creature
+  is on the level. Rest: rest_begin / rest_end; without a file, EOB1/2's camp track, else the CHGEA theme.
+- Not covered by a track: the title menu, the films (they have their own songs).
