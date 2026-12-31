@@ -238,7 +238,8 @@ import os as _os
 _spec = (Path(SRC) / "EOB.spec").read_text()
 _listed = set(re.findall(r'"([a-z_0-9.]+)"', _spec[_spec.index("MODULES"):_spec.index("]", _spec.index("MODULES"))]))
 _tops = {_os.path.basename(f)[:-3] for f in _glob.glob(str(Path(SRC) / "*.py"))}
-NOT_GAME = {"eob", "export_assets", "export_eob3", "export_dialogue", "hires_pillow", "viewer"}   # the entry point; tools
+NOT_GAME = {"eob", "export_assets", "export_eob3", "export_dialogue", "export_dialogue_eob3", "import_dialogue_eob3",
+            "hires_pillow", "viewer"}   # the entry point; tools
 expect("EOB.spec lists every game module", sorted(_tops - NOT_GAME - _listed), [])
 
 print("FAILS:", fails)

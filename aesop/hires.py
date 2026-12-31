@@ -428,7 +428,7 @@ class Composer:
         """A new frame: what each pixel shows now (`hide`: (x0, y0, x1, y1), drawn over by us - the
         gambits page: no lines under it; `page()`: that page's own lines, for the stone page)."""
         self._panels, self._style, self._shades, self._over = [], {}, [], []
-        self._words, self.spots = [], []
+        self._words, self.spots, self._marks = [], [], []     # (_marks: the journal's: (box, up))
         self._stone = None                           # "equipment" / "plain": the stone inventory showing
         self._face = None
         self._shown = []
@@ -467,6 +467,9 @@ class Composer:
 
     def _stone_pages(self) -> None:
         ui = self.ui
+        if ui.get("journal") and self.pages_ready():
+            self._journal(ui["journal"])
+            return
         if not (ui.get("camp") or ui.get("talk")) or not self.pages_ready():
             return
         areas = []
@@ -486,6 +489,22 @@ class Composer:
                 self._talk(runs, menu)
             else:
                 self._camp_page(runs, menu, ui)
+
+    def _journal(self, page) -> None:
+        """The journal's page (aesop.journal3.view) over the camp's."""
+        from aesop import journal3
+        x, y, w, h = CAMP_AREA
+        self._hide([r for r in self._runs if x <= r.x0 < x + w and y <= r.y < y + h])
+        self._panels.append(CAMP_ART + (CAMP_AREA, 255))
+        for box, pressed in page["boxes"]:
+            self._panels.append(BUTTON_ART + (box, 150 if pressed else 255))
+        fonts = {name: self.reps.res.find(name) for name in (journal3.FONT, journal3.HEAD_FONT)}
+        for text, tx, ty, kind, mid, font in page["words"]:
+            tall = 8 if font == journal3.HEAD_FONT else 6
+            self._words.append((text, tx, ty, tall, 1.0, journal3.COLOURS[kind], mid, 168, fonts[font]))
+        for on, box, up in zip(page["arrows"], (journal3.UP, journal3.DOWN), (True, False)):
+            if on:
+                self._marks.append((box, up))
 
     def _hide(self, runs) -> None:
         for r in runs:
@@ -690,6 +709,15 @@ class Composer:
             target.set_clip(pg.Rect(dst).clip(clip))
             target.blit(pic, (dst[0] + a, dst[1] + b))
             target.set_clip(clip)
+
+    def _draw_marks(self, target, src, dst) -> None:
+        kx, ky = dst[2] / src[2], dst[3] / src[3]
+        for (x, y, w, h), up in self._marks:
+            if not (src[0] <= x < src[0] + src[2] and src[1] <= y < src[1] + src[3]):
+                continue
+            cx, cy = dst[0] + (x + w / 2 - src[0]) * kx, dst[1] + (y + h / 2 - src[1]) * ky
+            a, b = w * kx * 0.32, h * ky * 0.28 * (-1 if up else 1)
+            self.pg.draw.polygon(target, PLAIN, [(cx - a, cy - b), (cx + a, cy - b), (cx, cy + b)])
 
     def _draw_shades(self, target, src, dst, shades) -> None:
         import hires
@@ -973,6 +1001,7 @@ class Composer:
                 self._draw_text(target, src, dst)
             if self._words:
                 self._draw_words(target, src, dst)
+            self._draw_marks(target, src, dst)
             self._draw_shades(target, src, dst, self._over)
 
     def _draw_text(self, target, src, dst) -> None:

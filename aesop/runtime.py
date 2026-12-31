@@ -123,6 +123,7 @@ class Runtime:
         self.objects = None
         self.vm = None
         self.mem: dict[int, int] = {}
+        self.on_string = None                        # told each string's number as it's read (aesop.journal3)
         self.extra_strings: dict[int, str] = {}      # string numbers of our own (aesop.rest3)
         self.record = record
         self.calls: list[tuple[str, tuple[int, ...]]] = []
@@ -161,6 +162,8 @@ class Runtime:
         return self.vm.read_string(addr) if self.vm is not None and decode_addr(addr)[0] else ""
 
     def _string_resource(self, num: int) -> str:
+        if self.on_string is not None:             # (our addition: aesop.journal3)
+            self.on_string(num)
         if num in self.extra_strings:              # (our own lines in EOB3's menus: aesop.rest3)
             return self.extra_strings[num]
         try:

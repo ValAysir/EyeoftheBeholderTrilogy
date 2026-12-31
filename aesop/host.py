@@ -123,6 +123,8 @@ class Host:
         self.thrown = thrown3.Thrown(self)     # (our addition) thrown items come back
         from aesop import rest3
         self.rest = rest3.Rest3(self)          # (our addition) Rest Until Healed
+        from aesop import journal3
+        self.journal = journal3.Journal3(self)     # (our addition) the journal
         self.resting = False                   # (a rest: its music, no sound effects)
         self._page_swallow = False
         self._page_open_on = None
@@ -632,7 +634,7 @@ class Host:
                 self._left = True
                 self._release_at = self.frames + 2
             elif kind == "key":
-                if not (self.saves3.key(action[1]) or self._list_key(action[1])):
+                if not (self.journal.key(action[1]) or self.saves3.key(action[1]) or self._list_key(action[1])):
                     self._key(action[1])
             elif kind == "text":                     # (E3-4) typed characters, as given
                 for ch in action[1]:
@@ -649,7 +651,9 @@ class Host:
                 raise Quit("window closed")
             if self._pad_event(e):
                 continue
-            if e.type == pg.MOUSEMOTION:
+            if e.type == getattr(pg, "MOUSEWHEEL", None) and self.journal.open:
+                self.journal.key("up" if e.y > 0 else "down")
+            elif e.type == pg.MOUSEMOTION:
                 self._window_mouse("move", e.pos)
             elif e.type in (pg.MOUSEBUTTONDOWN, pg.MOUSEBUTTONUP) and e.button in (1, 3):
                 self._window_mouse("down" if e.type == pg.MOUSEBUTTONDOWN else "up", e.pos, e.button)
@@ -658,6 +662,8 @@ class Host:
                     self.display.toggle_fullscreen()
                     continue
                 name = pg.key.name(e.key)
+                if self.journal.key(name):
+                    continue                           # (our addition: its page takes them all)
                 if self.saves3.key(name) or self._list_key(name):
                     continue                           # (our addition: F5, F8; QUICK / AUTO in the list)
                 uni = getattr(e, "unicode", "") or ""
@@ -719,6 +725,7 @@ class Host:
             savefiles.save_gambits(self.save_dir, slot, self.gambit_state)
             savefiles.save_automap(self.save_dir, slot, self.walked.to_json())   # (step 109)
             savefiles.save_returning(self.save_dir, slot, self.thrown.to_json())
+            savefiles.save_journal(self.save_dir, slot, self.journal.data.to_json())
 
     def _restored(self, slot: int) -> None:
         """(E3-8d) A slot's party back: its gambits (none for a new game or an old save)."""
@@ -728,6 +735,8 @@ class Host:
         self.walked = automap3.Walked()            # (step 109) the slot's walked squares, else none
         self._map_things = (None, 0, {})
         self.saves3.restored()
+        self.journal.restored(savefiles.load_journal(self.save_dir, slot)
+                              if slot >= 1 and self.save_dir is not None else {})
         self.thrown.restore(savefiles.load_returning(self.save_dir, slot)
                             if slot >= 1 and self.save_dir is not None else {})
         if slot >= 1 and self.save_dir is not None:
@@ -1105,6 +1114,8 @@ class Host:
             self.mouse_pos = (int(pos[0]), int(pos[1]))
             self.runtime.screen.dirty = True
         at = self._logical(pos)
+        if self.journal.mouse(kind, at, button):       # (our addition: the journal's page)
+            return
         if self.saves3.mouse(kind, at, button):        # (our addition: QUICK / AUTO in the Restore list)
             return
         if at is not None:
@@ -1225,6 +1236,8 @@ class Host:
         if self.gambit_queue:
             actions = []                               # (E3-8d) a gambit's clicks under way: held back
         for a in actions:
+            if self.journal.pad(a):                        # (our addition: the journal's page took it)
+                continue
             if self._page_pad(a, screen):                  # (E3-8d) the gambits page took it
                 screen = self._pad_screen()
                 continue
@@ -1238,6 +1251,7 @@ class Host:
         self.rest.install()
         self.thrown.tick()
         self.saves3.tick()
+        self.journal.tick()
         self._start_tick()
         self._gambit_inputs()
         self._gambits_tick(ms)
@@ -1610,7 +1624,7 @@ class Host:
 
     def _draw_pad_frame(self) -> None:
         self.pad_frame_shown = False
-        if not self._pad_visible or self.gambits_page:
+        if not self._pad_visible or self.gambits_page or self.journal.open:
             return
         rect = self.pad_map.frame(self._pad_screen(), self._pad_rows())
         if rect is None:
@@ -1639,7 +1653,7 @@ class Host:
     def _hand_buttons(self) -> list[tuple]:
         """(our addition, as EOB1/2's) Which face button uses which hand right now:
         [(button, the hand's box on EOB3's screen)] for the pad's row, in the dungeon."""
-        if not getattr(self, "_pad_visible", False) or self.gambits_page or self.pad_map.swap \
+        if not getattr(self, "_pad_visible", False) or self.gambits_page or self.journal.open or self.pad_map.swap \
                 or self._party() is None:
             return []
         import eob3_pad
@@ -1720,11 +1734,19 @@ class Host:
         if self.gambits_page and self.page_sheet is not None:        # (E3-8d) over the character page
             pixels = bytearray(scr.pixels)
             self._page_draw(pixels)
+        journal = self._journal_page()                    # (our addition: over the camp's page)
+        if self.journal.open and journal is None:
+            pixels = bytearray(scr.pixels)
+            self.journal.draw(pixels)
         if self.hires is not None:
             from aesop import gambits_page as _gp
             page = self.gambits_page and self.page_sheet is not None
             self.hires.ui = self._stone_ui()
-            self.hires.begin(scr, hide=_gp.AREA if page else None, page=self._page_lines if page else None)
+            self.hires.ui["journal"] = journal
+            hide = _gp.AREA if page else None
+            if self.journal.open and journal is None:
+                hide = (0, 0, 175, 119)
+            self.hires.begin(scr, hide=hide, page=self._page_lines if page else None)
             pixels = self.hires.base(pixels)              # (our fix) redrawn icons: not over the old
         surf.get_buffer().write(bytes(pixels))
         drawn_pointer = self._pointer_shown(scr)          # (step 111) the system's arrow, as EOB1/2's
@@ -1774,6 +1796,14 @@ class Host:
             ops0, t0 = self._measure
             self.redraws.append((self.vm.ops - ops0, (time.process_time() - t0) * 1000))
             self._measure = None
+
+    def _journal_page(self):
+        """The journal's page for aesop.hires to put in stone; None: shut, or drawn as EOB3's own."""
+        if not self.journal.open or self.hires is None or not self.hires.pages_ready():
+            return None
+        from aesop import journal3
+        num = self.runtime.screen.res.find(journal3.FONT)
+        return self.journal.view(lambda words: self.hires._width(num, words, 6))
 
     def _pointer_shown(self, scr) -> bool:
         """(step 111) Whether EOB3's pointer is drawn: not its arrow (Icons 0) - the system's

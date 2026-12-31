@@ -88,6 +88,7 @@ class SideQuest:
     done_events: tuple = ()          # ... and every one of these noted (none of either: global flag `level`)
     done_walls: tuple = ()           # (E11b) (level, block, side, start): each wall changed from `start`
                                      # (side -1: any side) - noted by the game as "wall:<level>:<block>:<side>"
+    found: tuple = ()                # (EOB3) written down too once any of these facts holds
 
     @property
     def id(self):
@@ -131,21 +132,27 @@ class Journal:
     events: set = field(default_factory=set)                 # story facts we noted (see note())
     seen: set | None = None          # what's been announced (None: nothing yet - the
                                      # first update() takes in what's there quietly)
+    content: object = field(default=None, repr=False, compare=False)     # (EOB3) its own content, whatever game
+                                     # is selected (None: the selected game's)
+
+    def _c(self):
+        return _content() if self.content is None else self.content
 
     def visit(self, level: int, x: int, y: int) -> SideQuest | None:
         """The party stands on (x, y) of `level`: a newly found side quest, or None."""
-        for q in _content().SIDE_QUESTS:
+        for q in self._c().SIDE_QUESTS:
             if q.id in self.side_found:
                 continue
-            if any(lv == level and abs(x - sx) <= DISCOVER_RANGE and abs(y - sy) <= DISCOVER_RANGE
-                   for lv, sx, sy in q.all_sites()):
+            if self.events.intersection(q.found) or any(
+                    lv == level and abs(x - sx) <= DISCOVER_RANGE and abs(y - sy) <= DISCOVER_RANGE
+                    for lv, sx, sy in q.all_sites()):
                 self.side_found.append(q.id)
                 return q
         return None
 
     def side_quests(self, flags) -> list[tuple[SideQuest, bool]]:
         """The side quests written down, by level: (quest, done)."""
-        by_key = {q.id: q for q in _content().SIDE_QUESTS}
+        by_key = {q.id: q for q in self._c().SIDE_QUESTS}
         found = [by_key[k] for k in self.side_found if k in by_key]
         found.sort(key=lambda q: (q.level, str(q.id)))
         return [(q, done(flags, q, self.events)) for q in found]
@@ -157,7 +164,7 @@ class Journal:
 
     def portal_used(self, flags) -> None:
         """A stone portal took the party: counts once the dwarves gave the medallion."""
-        bit = getattr(_content(), "F_ARMUN_HELPED", 0)     # (EOB1's: the medallion)
+        bit = getattr(self._c(), "F_ARMUN_HELPED", 0)     # (EOB1's: the medallion)
         if bit and _flags17(flags) & bit:
             self.note("portal")
 
@@ -165,7 +172,7 @@ class Journal:
         """What the party carries, as (type, value) pairs: the potion and
         the wand are noted once seen."""
         for t, v in carried:
-            c = _content()
+            c = self._c()
             if t == getattr(c, "POTION_TYPE", None):
                 self.note("potion")
             elif t == getattr(c, "WAND_TYPE", None) and v == getattr(c, "WAND_SILVIAS", None):
@@ -174,7 +181,7 @@ class Journal:
     def facts(self, flags) -> set:
         f17 = _flags17(flags)
         out = set(self.events)
-        c = _content()
+        c = self._c()
         out.update(name for name, bits in c.FLAG_FACTS if f17 & bits)
         out.update(name for name, any_of in c.DERIVED_FACTS if out.intersection(any_of))
         return out
@@ -184,7 +191,7 @@ class Journal:
         with only the objectives added so far."""
         facts = self.facts(flags)
         out = []
-        for q in _content().MAIN_QUESTS:
+        for q in self._c().MAIN_QUESTS:
             if q.start is not None and q.start not in facts:
                 continue
             objs = [(o, o.done in facts) for o in q.objectives if not o.added or facts.intersection(o.added)]
@@ -220,10 +227,10 @@ class Journal:
                 "seen": None if self.seen is None else sorted(self.seen)}
 
     @classmethod
-    def from_json(cls, data) -> "Journal":
-        j = cls()
+    def from_json(cls, data, content=None) -> "Journal":
+        j = cls(content=content)
         if isinstance(data, dict):
-            keys = {str(q.id): q.id for q in _content().SIDE_QUESTS}
+            keys = {str(q.id): q.id for q in j._c().SIDE_QUESTS}
             j.side_found = [keys[str(v)] for v in data.get("side", []) if str(v) in keys]
             j.events = {str(e) for e in data.get("events", [])}
             seen = data.get("seen")

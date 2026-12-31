@@ -480,13 +480,15 @@ class Screen:
                 self.text_runs[:] = [r for r in self.text_runs if not (t.x0 <= r.x0 <= t.x1 and r.y < t.y0
                                                                        and r.y + line_h >= t.y0)]
                 cur[0] = None
+            seen = b"".join(bytes(pixels[y * W + t.x0:y * W + t.x1 + 1]) for y in range(t.y0, t.y1 + 1))
+            back = max(set(seen), key=seen.count)     # (our fix: not one pixel's, which a letter may cover)
             if h > line_h:
                 for y in range(t.y0, t.y1 - line_h + 1):
                     src = (y + line_h) * W + t.x0
                     pixels[y * W + t.x0: y * W + t.x0 + w] = pixels[src: src + w]
                     if own is not None:
                         own[y * W + t.x0: y * W + t.x0 + w] = own[src: src + w]
-            self._wipe_text_box(t.x0, max(t.y0, t.y1 - line_h + 1), t.x1, t.y1)
+            self.fill_rect(t.x0, max(t.y0, t.y1 - line_h + 1), t.x1, t.y1, back)
 
         def cout(ch: str) -> None:
             if ch == "\n":

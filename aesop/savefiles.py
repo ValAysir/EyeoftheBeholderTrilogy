@@ -309,6 +309,7 @@ def copy_slot(src_folder, dst_folder, slot: int, name: str | None) -> None:
     drop_gambits(dst, slot)                            # (E3-8d) another save there: not its gambits
     drop_automap(dst, slot)                            # (step 109) nor its automap
     drop_returning(dst, slot)                          # nor its thrown items
+    drop_journal(dst, slot)                            # nor its journal
 
 
 def has_slot(save_dir, slot: int) -> bool:
@@ -494,5 +495,34 @@ def load_returning(save_dir, slot: int) -> dict:
 def drop_returning(save_dir, slot: int) -> None:
     try:
         returning_path(save_dir, slot).unlink()
+    except OSError:
+        pass
+
+
+# ---- (aesop.journal3) the journal, beside each slot ----
+
+def journal_path(save_dir, slot: int) -> Path:
+    return Path(save_dir) / f"JOURNAL_{slot:02d}.json"
+
+
+def save_journal(save_dir, slot: int, data: dict) -> None:
+    try:
+        journal_path(save_dir, slot).write_text(json.dumps(data))
+    except OSError as exc:
+        print(f"[eob3] the journal not saved: {exc}")
+
+
+def load_journal(save_dir, slot: int) -> dict:
+    """The slot's journal; {} for none (then it's read from the save itself)."""
+    try:
+        got = json.loads(journal_path(save_dir, slot).read_text())
+    except (OSError, ValueError):
+        return {}
+    return got if isinstance(got, dict) else {}
+
+
+def drop_journal(save_dir, slot: int) -> None:
+    try:
+        journal_path(save_dir, slot).unlink()
     except OSError:
         pass

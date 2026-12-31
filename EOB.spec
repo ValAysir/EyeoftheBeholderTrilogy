@@ -15,14 +15,14 @@ MODULES = [
     "magic", "menus",
     "faces", "monsters", "npc", "npc_eob2", "opl", "transfer", "pak", "party", "paths", "renderer", "rules", "saveload", "scene",
     "script", "scriptdialog", "sequences", "sequences_eob2", "settings", "spells",
-    "games", "games.eob1", "games.eob1.tables", "games.eob2", "games.eob2.tables", "games.eob2.levels", "games.eob2.sequence_data", "games.layout", "games.amiga_tables", "games.eob1.amiga_data", "games.eob2.amiga_data", "games.eob2.substitutes", "games.eob1.journal_data", "games.eob2.journal_data", "games.eob3", "games.eob3.tables", "eob3_faces",
+    "games", "games.eob1", "games.eob1.tables", "games.eob2", "games.eob2.tables", "games.eob2.levels", "games.eob2.sequence_data", "games.layout", "games.amiga_tables", "games.eob1.amiga_data", "games.eob2.amiga_data", "games.eob2.substitutes", "games.eob1.journal_data", "games.eob2.journal_data", "games.eob3", "games.eob3.tables", "games.eob3.journal_data", "eob3_faces",
     # (EOB3 step E3-1) the AESOP engine
     "aesop", "aesop.res", "aesop.opcodes", "aesop.code", "aesop.dasm", "aesop.bitmap", "aesop.palette", "aesop.vm",
     "aesop.objects", "aesop.spells3", "aesop.stub", "aesop.boot", "aesop.bench",
     "aesop.font", "aesop.screen", "aesop.events", "aesop.runtime", "aesop.host",       # (E3-2)
     "aesop.savefiles", "aesop.eye", "aesop.headless",                                  # (E3-3)
     "aesop.sound", "aesop.xmidi", "aesop.miles_adlib", "aesop.music", "aesop.transfer", "eob3_party", "aesop.gff", "aesop.acf", "aesop.cine", "eob3_pad", "aesop.wide",                  # (E3-5)
-    "aesop.god", "aesop.saves3", "aesop.thrown3", "aesop.rest3", "aesop.story3", "aesop.story3_text", "aesop.hires", "export_eob3",                                         # (E3-8c)
+    "aesop.god", "aesop.saves3", "aesop.thrown3", "aesop.rest3", "aesop.journal3", "aesop.story3", "aesop.story3_text", "aesop.hires", "export_eob3",                                         # (E3-8c)
     "aesop.party3", "aesop.acts3", "aesop.gambits3", "aesop.gambits_page",            # (E3-8d)
     "aesop.reach3",                                                                    # (step 105)
     "aesop.chat3",                                                                     # (step 106)

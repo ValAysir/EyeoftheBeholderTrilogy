@@ -16,7 +16,7 @@
 
 """
 aesop.rest3 - (our addition, as EOB1/2's camp) "Rest Until Healed" in EOB3's camp, and its
-Rest for spells only.
+Rest for spells only; and the line that opens the journal (aesop.journal3).
 
 EOB3's own rest asks "Shall your healers aid the injured?" and "Do you wish to rest until all
 wounds are healed?", and does whatever the answers say. Rest Until Healed is that rest with both
@@ -24,12 +24,12 @@ answered yes and the hours passing REST_FAST times as quickly; Rest is it with b
 so it ends once the spells are learnt. EOB3's other questions (poison, starving) still ask;
 monsters, a key or a click still end it; food goes and wounds heal as EOB3 has it.
 
-The camp's menu is one of EOB3's "menu" objects, its lines in its statics: ours goes in second
+The camp's menu is one of EOB3's "menu" objects, its lines in its statics: ours go in
 (the arrays hold 16), and the scripts are told the line's old number when one is chosen.
 """
 from __future__ import annotations
 
-from aesop import acts3, party3
+from aesop import acts3, journal3, party3
 
 REST_FAST = 8                                    # (camp.REST_FAST)
 TITLE, S_REST_HEALED = 0x7E01, "Rest Until Healed"      # (a string number EYE.RES doesn't have)
@@ -38,9 +38,11 @@ S_SPELLS_BACK = "All spells have been regained."
 Q_HEAL, Q_KEEP_ON = 625, 626                     # EOB3's two questions
 CAMP_MENU = 151                                  # (word) the camp's statics: its menu object
 THEIRS, REST = 11, 604                           # its lines; "Rest"'s string number
-AT = 1                                           # where ours goes
+AT, JOURNAL = 1, 5                               # where ours go: Rest Until Healed, the journal (after Scribe Scroll)
+OURS = ((AT, TITLE), (JOURNAL, journal3.TITLE))
+LINES = THEIRS + len(OURS)
 SELECT, NCHOICES, CHOICE_Y, COLOUR, JUSTIFY, TITLES = 0, 5, 6, 38, 70, 102      # menu's statics
-LINES_Y = (2, 11, 20, 29, 38, 47, 56, 69, 78, 87, 96, 105)       # (EOB3's: 6, 15 ... 51, 69 ... 105)
+LINES_Y = (1, 10, 19, 27, 36, 45, 53, 62, 73, 82, 91, 99, 108)  # (EOB3's: 6, 15 ... 51, 69 ... 105)
 SPELL_STAT = 409                                 # PC's: how many of each spell it studies (-1: none)
 
 
@@ -61,6 +63,7 @@ class Rest3:
             return
         self._on = ob
         rt.extra_strings[TITLE] = S_REST_HEALED
+        rt.extra_strings[journal3.TITLE] = journal3.S_JOURNAL
         for name, fn in (("show", self._show), ("register", self._show), ("camp accelerators", self._letters),
                          ("camp option selected", self._selected), ("rest", self._rest),
                          ("decision", self._decision), ("sleep", self._sleep)):
@@ -82,16 +85,17 @@ class Rest3:
         """Our line put in, if the scripts have (again) made the menu theirs."""
         if S[NCHOICES] != THEIRS or int.from_bytes(S[TITLES:TITLES + 4], "little") != self._rest_title():
             return False
-        for at, size, value in ((CHOICE_Y, 2, None), (JUSTIFY, 2, None), (TITLES, 4, TITLE)):
-            ours = bytes(S[at:at + size]) if value is None else value.to_bytes(size, "little")    # (as "Rest"'s)
-            a, b = at + AT * size, at + THEIRS * size
-            S[a + size:b + size] = bytes(S[a:b])
-            S[a:a + size] = ours
-        last = COLOUR + 2 * THEIRS               # (the colours go by how far a line is from the chosen one)
-        S[last:last + 2] = bytes(S[last - 2:last])
+        for n, (line, title) in enumerate(OURS, THEIRS):          # (n: the lines there so far)
+            for at, size, value in ((CHOICE_Y, 2, None), (JUSTIFY, 2, None), (TITLES, 4, title)):
+                ours = bytes(S[at:at + size]) if value is None else value.to_bytes(size, "little")    # (as "Rest"'s)
+                a, b = at + line * size, at + n * size
+                S[a + size:b + size] = bytes(S[a:b])
+                S[a:a + size] = ours
+            last = COLOUR + 2 * n                # (the colours go by how far a line is from the chosen one)
+            S[last:last + 2] = bytes(S[last - 2:last])
         for i, y in enumerate(LINES_Y):
             S[CHOICE_Y + 2 * i:CHOICE_Y + 2 * i + 2] = y.to_bytes(2, "little")
-        S[NCHOICES] = THEIRS + 1
+        S[NCHOICES] = LINES
         return True
 
     def _rest_title(self) -> int:
@@ -103,11 +107,12 @@ class Rest3:
             return proceed()
         if self._accel:                          # (a letter chose one of theirs by its old number)
             self._accel = False
-            if S[NCHOICES] > THEIRS and S[SELECT] >= AT:
-                S[SELECT] += 1
+            if S[NCHOICES] > THEIRS:
+                for line, _title in OURS:
+                    S[SELECT] += S[SELECT] >= line
         else:
             self._add(S)
-            if self.chosen is not None and S[NCHOICES] == THEIRS + 1:
+            if self.chosen is not None and S[NCHOICES] == LINES:
                 S[SELECT] = self.chosen
         return proceed()
 
@@ -120,7 +125,7 @@ class Rest3:
 
     def _selected(self, index, args, proceed):
         _m, S = self._menu()
-        if S is None or S[NCHOICES] != THEIRS + 1:
+        if S is None or S[NCHOICES] != LINES:
             return proceed()
         line = S[SELECT]
         self.chosen, self.mode = line, None
@@ -128,15 +133,22 @@ class Rest3:
             self.mode, S[SELECT] = "healed", 0
         elif line == 0:
             self.mode = "spells"
+        elif line == JOURNAL:
+            self.chosen = None
+            del S
+            self.host.journal.show()
+            rt = self.host.runtime
+            rt.objects.send(index, acts3.msg(rt, "set focus"), [1])       # (as EOB3's own choices that stay)
+            return 0
         else:
-            S[SELECT] = line - 1
+            S[SELECT] = line - sum(line > ours for ours, _title in OURS)
         del S
         try:
             return proceed()
         finally:
             self.mode = self.chosen = None
             _m, S = self._menu()                 # (the scripts left our menu as it was: its line again)
-            if S is not None and S[NCHOICES] == THEIRS + 1:
+            if S is not None and S[NCHOICES] == LINES:
                 S[SELECT] = line
 
     # ---- the rest ----

@@ -50,8 +50,12 @@ expect("one line edited: that one, its spacing kept", ({n: s for n, (_c, s) in s
        ({1190: old.replace("artifact", "spoon")}, {}, []))
 
 here = Path(__file__).resolve().parent.parent / "dialogue_eob3.txt"
-strings, captions, _ = imp.build(DATA3, here)
-expect("story3_text is dialogue_eob3.txt's", (strings, captions), (story3_text.STRINGS, story3_text.CAPTIONS))
+if here.is_file():
+    strings, captions, _ = imp.build(DATA3, here)
+    expect("story3_text is dialogue_eob3.txt's", (strings, captions), (story3_text.STRINGS, story3_text.CAPTIONS))
+else:                                   # (not in the repository: it holds the original's whole script)
+    print("skip: no dialogue_eob3.txt")
+    strings = story3_text.STRINGS
 res = ResFile(next(p for p in Path(DATA3).iterdir() if p.name.upper() == "EYE.RES"))
 rt = Runtime(res)
 expect("the game reads them", {n: rt._string_resource(n) for n in strings}, {n: s for n, (_c, s) in strings.items()})

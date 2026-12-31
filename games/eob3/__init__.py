@@ -23,7 +23,7 @@ engine's own fields are placeholders it never reads for EOB3."""
 from pathlib import Path
 
 from games import GameDef, Rules
-from games.eob3 import tables
+from games.eob3 import journal_data, tables
 
 
 def recognise(path: Path) -> bool:
@@ -48,6 +48,8 @@ GAME = GameDef(
     start=(1, 0, 0, 0, 0),
     parse_level=lambda data: [],
     rules=Rules(script_v2=False, script_timer_event=0, timer_frees_monster_slot=False, replace_monster_v2=False),
+    journal=journal_data,           # (our addition; aesop.journal3)
+    places=journal_data.PLACES,
     playable=True,
     engine="aesop",
 )

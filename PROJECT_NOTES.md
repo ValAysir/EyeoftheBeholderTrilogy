@@ -2791,8 +2791,7 @@ read; cancelling gives it back.
 16. Picking locks with the picks still in the pack (step 37), experience for locks and forced doors
     (step 43), bows and slings adding their own damage (step 36), the party's spoken remarks (21 Dec):
     nothing of ours for these in aesop/; what EOB3's own scripts do instead isn't checked.
-17. Journal: quests, side quests, the log tab (steps 8-10, 43). Waits for the user's changes to EOB3's
-    story (2026-12-30): its quests would follow from them.
+17. (done, see below) Journal: quests, side quests, the log tab (steps 8-10, 43).
 Checked with the user's saves (Lv12 21 Dec, Start): every item EOB3 has a counterpart for arrives in its
 EOB2 place; Giulia' opens her book and casts Magic Missile with the pad. Not tried with a real controller.
 
@@ -2889,3 +2888,23 @@ Only the enhanced looks: the original graphics are as they were.
   counts the time since the last step too (48 steps to a rest, as renderer.COOLDOWN_STEPS).
 - host._resting: "hands", "books" (the hand with the spell book or holy symbol after a cast, which EOB3 doesn't
   mark at all) and "panel" (the open spell panel's). Composer._shades lie under the lines, _over over them (the panel).
+
+### EOB3's journal (2026-12-31; aesop/journal3, games/eob3/journal_data; tests/test_eob3_journal)
+
+- "Journal" in the camp's menu, after Scribe Scroll (rest3.OURS: the two lines of ours; thirteen in all). The page
+  lies over the camp's: stone in the enhanced looks (Composer._journal), EOB3's own fonts else (Journal3.draw).
+  Tabs Quests, Side Quests, Log. While it's open it takes every key, click and button.
+- journal.Journal as EOB1/2's, with `content` (EOB3 runs whatever game is selected) and SideQuest.found (facts that
+  write one down without its place being visited).
+- The facts: every level's object (slots 1-14, class mauslvl1 .. templvl4: journal3.LEVEL_CLASSES) is always in
+  memory and in ITEMS_nn, with named bytes for what happened there (journal_data.LEVEL_BYTES). Mind: not all start
+  at 0 (mauslvl1's flar_clue is 255). Items used up are gone (statue arm 360, fountain piece 366); features' flags
+  (bytes 10-11: 32768 taken away, the rest its state) tell the altars, beacons and bone levers. Levels only
+  come in the story's order (journal_data.reached). So an old save reads right; for the levels left behind
+  LVLnn.TMP is read once. The boss's death and two printed lines are watched for (Journal3._watch).
+- Kept as JOURNAL_nn.json beside each slot, the quick save and autosave too.
+- Our fix: Screen.print_text filled the line it scrolled in with one pixel's colour, which a letter could cover
+  (the strip went white in the original graphics). Now the window's commonest colour.
+- Not done: no "to do" marks on the map (gap 8). Not checked by playing: only Fflar's and the sage's scenes were
+  run for real; the other facts are from reading the scripts.
+- dialogue_eob3.txt isn't in the repository (.gitignore, as dialogue.txt): it holds the original's whole script.
