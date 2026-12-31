@@ -92,7 +92,7 @@ class Recorder:
         scr = rt.screen
         real = type(scr).draw_bitmap.__get__(scr)
 
-        def draw_bitmap(num, index, x, y, mirror=0, scale=0, clip=None):
+        def draw_bitmap(num, index, x, y, mirror=0, scale=0, clip=None, flat=None):
             if self.ops is None and not self.covered and x < VIEW_W and y < VIEW_H and in_view(clip, x, y):
                 self.covered = True                 # (drawn over the view outside its pass: the camp, a dialog)
             if self.layer is not None and self.ops is not None and in_view(clip, x, y):
@@ -101,7 +101,7 @@ class Recorder:
                     layer = self._wall_layer(x, y)
                 if layer is not None:
                     self.ops.append((layer, (num, index, x, y, mirror, scale, clip)))
-            return real(num, index, x, y, mirror, scale, clip)
+            return real(num, index, x, y, mirror, scale, clip, flat)
         scr.draw_bitmap = draw_bitmap
         self.on = True
 

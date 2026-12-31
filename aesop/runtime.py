@@ -244,8 +244,11 @@ class Runtime:
         scale = a[5] if len(a) > 5 else 0
         mirror = a[6] if len(a) > 6 else 0
         try:
+            flash = getattr(self.host, "flash", None)          # (our fix: a monster just hit, aesop.flash3)
+            flat = flash.colour(a[8]) if flash is not None and len(a) > 8 else None
+            extra = {} if flat is None else {"flat": flat}
             self.screen.draw_bitmap(table & 0xFFFF, number & 0xFFFF, x, y, mirror, scale,
-                                    self.events.window(page))
+                                    self.events.window(page), **extra)
         except BAD_RESOURCE:
             self.unknown.add("draw_bitmap/resource")
 

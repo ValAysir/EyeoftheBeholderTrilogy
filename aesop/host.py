@@ -125,6 +125,8 @@ class Host:
         self.rest = rest3.Rest3(self)          # (our addition) Rest Until Healed
         from aesop import journal3
         self.journal = journal3.Journal3(self)     # (our addition) the journal
+        from aesop import flash3
+        self.flash = flash3.Flash(self)            # (our fix) a hurt monster's flash
         self.resting = False                   # (a rest: its music, no sound effects)
         self._page_swallow = False
         self._page_open_on = None
@@ -1246,6 +1248,7 @@ class Host:
         self.saves3.tick()
         self.journal.tick()
         self.tracks.tick()
+        self.flash.tick()
         self._start_tick()
         self._gambit_inputs()
         self._gambits_tick(ms)
@@ -1724,7 +1727,7 @@ class Host:
         pg, scr = self.pg, self.runtime.screen
         surf = self.frame_surface
         surf.set_palette(scr.palette)
-        pixels = scr.pixels
+        pixels = self.flash.show(scr.pixels)              # (our fix: a hurt monster's flash)
         if self.gambits_page and self.page_sheet is not None:        # (E3-8d) over the character page
             pixels = bytearray(scr.pixels)
             self._page_draw(pixels)
@@ -1990,6 +1993,25 @@ class Host:
                                  whole=widescreen.whole_frame(live, playfield),
                                  spells=eob3_pad.SPELLS in live)     # (step 109)
 
+    PAD_ITEM_AT = (88, 104)                            # (gamepad.PAD_ITEM_AT: the bottom middle of the view)
+
+    def _pointer_at(self) -> tuple[int, int]:
+        """Where the pointer's picture goes on EOB3's screen: an item held with the controller on the
+        inventory's framed slot, moving with it, or at the view's foot (our fix, as EOB1/2's
+        gamepad.held_item_at); else where EOB3's pointer is."""
+        if self._pad_visible and self.pad_map.look.holding():
+            screen = self._pad_screen()
+            if screen == "inventory" and not self.gambits_page:
+                import eob3_pad
+                rect = self.pad_map.slot
+                if self.hires is not None:
+                    rect = self.hires.stone_slot(rect) or rect
+                x, y = eob3_pad.centre(rect)
+                return int(x) - 4, int(y) - 4          # (over the slot, its corner still showing)
+            if screen == "dungeon":
+                return self.PAD_ITEM_AT
+        return self.runtime.events.pointer()
+
     def _draw_wide_pointer(self, scr) -> None:
         """The game's pointer shape (an arrow, or the item held) at the window's mouse (or
         where the game's pointer shows, before the mouse has moved), at 6x the layout's size."""
@@ -2008,7 +2030,7 @@ class Host:
         k = 6 * self.wide.k
         size = (max(1, round(w * k)), max(1, round(h * k)))
         shape = self._pointer_picture(scr, size) or pg.transform.scale(shape, size)
-        at = self.mouse_pos or self.wide.to_screen(self.runtime.events.pointer(), self.wide_state)
+        at = self.mouse_pos or self.wide.to_screen(self._pointer_at(), self.wide_state)
         self.canvas.blit(shape, at)
 
     def _draw_scaled_pointer(self, scr) -> None:
@@ -2029,7 +2051,7 @@ class Host:
                     shape.set_at((x, y), pal[px[k]])
         size = (max(1, round(w * kx)), max(1, round(h * ky)))
         shape = self._pointer_picture(scr, size) or pg.transform.scale(shape, size)
-        x0, y0 = self.runtime.events.pointer()
+        x0, y0 = self._pointer_at()
         self.canvas.blit(shape, (round(x0 * kx), round(y0 * ky)))
 
     def _draw_pointer(self, frame, scr) -> None:
@@ -2037,7 +2059,7 @@ class Host:
             w, h, px, mask = scr.shape(*scr.pointer)
         except (KeyError, IndexError, ValueError):
             return
-        x0, y0 = self.runtime.events.pointer()
+        x0, y0 = self._pointer_at()
         pal = scr.palette
         for y in range(h):
             for x in range(w):
@@ -2110,7 +2132,7 @@ class PadLook(eob3_pad.Look):
         return level, x, y, x + dx, y + dy, facing & 3
 
     def floor(self, ahead: bool, side: int) -> bool:
-        from aesop import gambits3, party3
+        from aesop import automap3, gambits3, party3
         level, x, y, ax, ay, facing = self._ahead()
         x, y = (ax, ay) if ahead else (x, y)
         half = gambits3.lane(facing, side)
@@ -2120,6 +2142,7 @@ class PadLook(eob3_pad.Look):
                 continue
             S = ob.statics(i)
             if len(S) > party3.EREGION and (S[party3.EX], S[party3.EY], S[party3.ELVL]) == (x, y, level) \
+                    and int.from_bytes(S[0:2], "little") != automap3.IN_HAND \
                     and ob.is_a(ob.class_of(i), "items") and (S[party3.EREGION] >= 4 or S[party3.EREGION] in half):
                 return True
         return False

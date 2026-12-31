@@ -33,10 +33,13 @@ import json
 
 OPEN = 255
 DOOR, ITEM, SOLID = 1, 2, 3
-# (review) Things that stand in an open square and block it, drawn solid: the "solid wall"
-# family (secret, glass, ice walls: gone when moved), trees, graves, rubble, statues, ...
+# Things that may stand in an open square and block it, drawn solid: the "solid wall" family (secret,
+# glass, ice walls), trees, statues ... - while they do: `blocks` asks each as EOB3's own step does.
+# (our fix) Graves and rubble are walked over, a cut tree or an opened wall no longer blocks.
 BLOCKING = ("solid wall", "tree", "movable trees", "grave", "monster wall", "ruins rubble", "ruins statue",
-            "temple statue", "wall of force")
+            "temple statue", "temple fountain", "mausoleum pedestal", "wall of force")
+ASK_IMPEDANCE, PARTY = 3000, 0                       # ("report" 3000: "impedance" [dungeon], for the kernel's step)
+IN_HAND = 0xFFFE                                     # (an item's W:place while it's on the pointer)
 DELTAS = ((0, -1), (1, 0), (0, 1), (-1, 0))         # by facing: north, east, south, west
 FACING_LETTERS = "NESW"
 
@@ -52,6 +55,37 @@ def read(rt) -> bytes:
             base = ob.cls("dungeon").base
             return bytes(S[base:base + 1024])
     return b""
+
+
+def blocks(rt, i: int) -> bool:
+    """Whether a thing keeps the party out of its square now: EOB3's own answer (-1: it does), kept by
+    the thing's class and state."""
+    from aesop import acts3
+    ob = rt.objects
+    known = rt.__dict__.setdefault("_blocks_known", {})
+    c = ob.class_of(i)
+    key = c, bytes(ob.statics(i)[10:])           # (its flags, open or shut ...)
+    if key not in known:
+        got = ob.send(i, acts3.msg(rt, "report"), [ASK_IMPEDANCE, PARTY])
+        known[key] = got in (-1, 0xFFFF, 0xFFFFFFFF)
+    return known[key]
+
+
+def blocked(rt, level: int) -> set:
+    """The squares (x, y) of a level where something standing there stops the party (a shut door, a
+    tree, a statue ...)."""
+    ob, out = rt.objects, set()
+    for i in range(1000, len(ob.list)):              # (the level's own things)
+        if ob.lookup(i) < 0:
+            continue
+        S = ob.statics(i)
+        if len(S) < 12 or S[4] != level or (S[2], S[3]) in out:
+            continue
+        c = ob.class_of(i)
+        if c and ob.is_a(c, "entities") and (ob.is_a(c, "doors") or any(
+                ob.has_class(k) and ob.is_a(c, k) for k in BLOCKING)) and blocks(rt, i):
+            out.add((S[2], S[3]))
+    return out
 
 
 def things(rt, level: int) -> dict:
@@ -72,9 +106,10 @@ def things(rt, level: int) -> dict:
         if ob.is_a(c, "doors"):                       # (review: gates too)
             out[b] = DOOR
         elif any(ob.has_class(k) and ob.is_a(c, k) for k in BLOCKING):
-            if out.get(b) != DOOR:
+            if out.get(b) != DOOR and blocks(rt, i):
                 out[b] = SOLID
-        elif out.get(b) not in (DOOR, SOLID) and ob.is_a(c, "items"):
+        elif out.get(b) not in (DOOR, SOLID) and ob.is_a(c, "items") \
+                and int.from_bytes(S[0:2], "little") != IN_HAND:        # (our fix: one just picked up)
             out[b] = ITEM
     return out
 

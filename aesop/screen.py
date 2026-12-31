@@ -222,8 +222,11 @@ class Screen:
             runs[:] = keep
 
     def draw_bitmap(self, num: int, index: int, x: int, y: int, mirror: int = 0, scale: int = 0,
-                    clip=None) -> None:
+                    clip=None, flat: int | None = None) -> None:
+        """(`flat`: our addition, all of it in that colour)"""
         w, h, px, mask = self.shape(num, index)
+        if flat is not None:
+            px = bytes((flat,)) * len(px)
         if w <= 0 or h <= 0:
             return
         dw, dh = w, h

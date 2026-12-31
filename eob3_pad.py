@@ -355,6 +355,9 @@ class Mapper:
             return self._click(CORNER)
         if kind in ("inventory", "escape"):
             return self._click(HEADER)
+        if kind == "flick":                        # (our fix, as EOB1/2's: the view is still there beside it)
+            area = self._flick(action[1])
+            return self._click(area) if area else []
         return []
 
     def _spells(self, action):

@@ -34,6 +34,7 @@ from aesop import party3
 DELTAS = ((0, -1), (1, 0), (0, 1), (-1, 0))     # by facing: north, east, south, west
 OPEN = 0xFF                                       # a level map's open square
 LAUNCHERS = ("bows", "sling")                     # (item families: need arrows)
+THROWS = 4                                     # (a weapon's flag: "use" [weapons] always throws it)
 THROWN = ("dart", "dart of hornet's nest", "rock", "hammer of throwing")
 HEALING_POTIONS = ("potion/healing", "potion/extra healing")
 CURE_POTION = "potion/cure poison"
@@ -92,14 +93,22 @@ class World:
     @classmethod
     def of(cls, host) -> "World":
         rt = host.runtime
+        from aesop import automap3
         place = party3.party_place(rt)
+        shut: list = []                                # (looked up once, when first asked)
+
+        def stopped(x, y):
+            if not shut:
+                shut.append(automap3.blocked(rt, place[0]))
+            return (x, y) in shut[0]
         try:
             grid = rt.res.entry(place[0] + 4).data
         except (KeyError, IndexError):
             grid = b""
         return cls(party=party3.party(rt), monsters=party3.monsters(rt, place[0]), place=place,
                    open_square=lambda x, y: 0 <= x < 32 and 0 <= y < 32 and len(grid) >= 1024
-                   and grid[y * 32 + x] == OPEN,
+                   and grid[y * 32 + x] == OPEN
+                   and not stopped(x, y),        # (our fix: a shut door, trees ...)
                    running=running(rt), kind=lambda i: party3.item_kind(rt, i),
                    family=lambda i: family(rt, i), memorised=lambda pc, s: party3.memorised(rt, pc, s),
                    arrows=lambda pc: arrows(rt, pc), spells=spells(rt),
@@ -365,7 +374,8 @@ def _hand(world, pc, h, dist, do, doer) -> bool:
     fam = world.family(item)
     if not fam or "weapons" not in fam and not any(f in fam for f in LAUNCHERS):
         return False
-    ranged = any(f in fam for f in LAUNCHERS) or fam[0] in THROWN
+    # (our fix) daggers, hammers and the like too: EOB3 throws them ahead from any row, at any distance
+    ranged = any(f in fam for f in LAUNCHERS) or fam[0] in THROWN or bool(world.flags(item) & THROWS)
     if ranged:
         if dist <= 0 or (any(f in fam for f in LAUNCHERS) and world.arrows(pc) <= 0):
             return False

@@ -75,7 +75,7 @@ expect("walked only: a square walked shown, one not walked left empty",
 expect("no map yet: nothing drawn", (surf.fill((0, 0, 0)), A.draw(pygame, surf, rect, b"", {}, None, pose, cell),
                                      colour_at(105, 105))[2], (0, 0, 0))
 
-# --- (review) a blocking thing on an open square (a grave, a tree, a "solid wall") drawn solid
+# --- (review) a blocking thing on an open square (a statue, a tree, a "solid wall") drawn solid
 surf.fill((0, 0, 0))
 A.draw(pygame, surf, rect, bytes(m), {7 * 32 + 5: A.SOLID}, None, pose, cell)
 expect("(review) a blocking thing's square drawn solid", colour_at(*centre(5, 7)), R.MAP_SOLID)
@@ -209,7 +209,10 @@ if DATA3:
 
     t3, t7 = things_on(3), things_on(7)
     graves = t3["named"].get("grave", set())
-    expect("(review) level 3's graves: solid", bool(graves) and all(t3["things"].get(g) == A.SOLID for g in graves), True)
+    trees = t3["named"].get("tree", set()) | t3["named"].get("movable trees", set())
+    expect("level 3's graves: walked over, so not solid", bool(graves) and not any(
+        t3["things"].get(g) == A.SOLID for g in graves - trees), True)
+    expect("... its trees solid", bool(trees) and all(t3["things"].get(g) == A.SOLID for g in trees), True)
     gates = t7["named"].get("marble gate", set())
     expect("(review) level 7's marble gates: doors", bool(gates) and all(t7["things"].get(g) == A.DOOR for g in gates), True)
 

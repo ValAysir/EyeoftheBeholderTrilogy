@@ -2919,3 +2919,19 @@ Only the enhanced looks: the original graphics are as they were.
 - A fight is on once the level's byte says it's begun (lich_encountered, god_encountered) and while its creature
   is on the level. Rest: rest_begin / rest_end; without a file, EOB1/2's camp track, else the CHGEA theme.
 - Not covered by a track: the title menu, the films (they have their own songs).
+
+### EOB3 play fixes: held items, throws, the hit flash, graves (2026-12-31, the user's play test; tests/test_eob3_play_fixes)
+
+- With the controller, an item held in the inventory is drawn on the framed slot and goes with it (Host._pointer_at;
+  in the dungeon at the view's foot, as EOB1/2's). The right stick picks up and drops at the view with the inventory
+  open (eob3_pad._inventory). The mouse already did both.
+- Gambits: any weapon with flag 4 (dagger, hammer, dart ...: party3.weapon_flags) is THROWN by "use" [weapons],
+  from any row, at any distance. gambits3 took daggers and hammers for melee; now they need a foe in the thrower's
+  lane, as a bow does. What's ahead also ends at a shut door, a tree or a statue (automap3.blocked).
+- The hit flash: EOB3 draws a hurt monster in other colours, then plain at once: too quick to see here, and
+  draw_bitmap's 8th and 9th arguments (fade table, level: 12 a hit, 13 none) weren't used. aesop.flash3 keeps the
+  first picture for 3 frames. White, as EOB1/2's: OURS, for the original's table 12 is made by its own program and
+  isn't in EYE.RES. Still ignored: the same levels for poisoned / paralysed portraits, items and niches.
+- slides3 puts its own draw_bitmap over the screen's: a new argument has to go in both.
+- The map asks each thing EOB3's own question ("report" 3000, impedance): graves and rubble are open, a cut tree or
+  an opened wall too. An item just picked up (W:place 0xFFFE) no longer leaves its square light blue.
