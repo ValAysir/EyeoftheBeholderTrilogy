@@ -76,6 +76,7 @@ class EyeRuntime(Runtime):
         self.save_dir = Path(save_dir)
         self.slot_names = bytearray(SLOT_NAME_LEN * SAVE_SLOTS)
         self.level_loads: list[int] = []
+        self.live_slot: int | None = None          # (aesop.saves3) the slot the live files came from
         self._names_before: bytes | None = None    # the name buffer before write_save_directory
         self._items_failed: set[int] = set()        # slots whose party copy failed this restore
         self.transfer: TransferFile | None = None    # (E3-6) the open party transfer file
@@ -147,6 +148,10 @@ class EyeRuntime(Runtime):
         last = a[1] if len(a) > 1 else 999
         restoring = bool(a[2]) if len(a) > 2 else True
         self.restore_range("ITEMS.TMP", first, last, restoring)
+        slot, self.live_slot = self.live_slot, None    # (a quick save or autosave just put in place:
+        hook = getattr(self, "on_restored", None)      #  its gambits and automap)
+        if slot is not None and hook is not None:
+            hook(slot)
 
     def rt_resume_level(self, a):
         level = a[0] if a else 0

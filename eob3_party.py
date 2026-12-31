@@ -112,6 +112,68 @@ def with_starting_spells(data: bytes) -> bytes:
         return data
 
 
+def summon_party(data: bytes, extras: dict | None = None) -> list:
+    """An EOB2 save's six characters, with our extras' faces, for the choose-four screen
+    (EOB2's own joined characters, portrait -1 to -6, are drawn by EOB2's screens as they are)."""
+    import faces
+    import games
+    from party import parse_save
+    chars = parse_save(data, games.REGISTRY["eob2"].tables.SAVE_LAYOUT).characters[:6]
+    extras = extras or {}
+    for c, alt in zip(chars, extras.get("portrait_alt", [])):
+        c.portrait_alt = str(alt or "")
+    for c, face in zip(chars, extras.get("portrait_pool", [])):
+        if isinstance(face, int) and 0 <= face < faces.POOL_SIZE and faces.stand_in(face, 69) == c.portrait:
+            c.portrait = face
+    return chars
+
+
+def keep_only(data: bytes, selection: int, extras: dict | None = None):
+    """(our addition) The save with only the chosen places (bits) present - EOB3's transfer
+    takes the first four present - and their gambits, in the same order."""
+    import games
+    L = games.REGISTRY["eob2"].tables.SAVE_LAYOUT
+    out, kept = bytearray(data), []
+    for i in range(6):
+        at = L.header + i * L.char_size + 1              # (the record's flags; bit 0: present)
+        if selection & (1 << i) and out[at] & 1:
+            kept.append(i)
+        else:
+            out[at] &= 0xFE
+    set_eob3_faces(out, L)
+    all_gambits = list((extras or {}).get("gambits") or [])
+    return bytes(out), [all_gambits[i] if i < len(all_gambits) else None for i in kept[:4]]
+
+
+def set_eob3_faces(out: bytearray, L) -> None:
+    """(our fix) EOB2's joined characters (portrait -1 Insal .. -6 Amber) had no face in EOB3.
+    They become its portraits 44-49, which eob3_faces.use_eob2_npcs draws as them; one of
+    EOB1's joined characters who had that number takes the face EOB1's saves use for it."""
+    import faces
+    from party import parse_save
+    import saveload
+    chars = parse_save(bytes(out), L).characters[:6]
+    for i, c in enumerate(chars):
+        if not c.present:
+            continue
+        was = saveload._char_record(c, L)
+        if -6 <= c.portrait <= -1:
+            c.portrait = 43 - c.portrait
+        elif 44 <= c.portrait <= 49:
+            c.portrait = faces.NPC_FACES[c.portrait][2]
+        else:
+            continue
+        for k, (old, new) in enumerate(zip(was, saveload._char_record(c, L))):
+            if old != new:                               # (the portrait's byte only)
+                out[L.header + i * L.char_size + k] = new
+
+
+def present_count(data: bytes) -> int:
+    import games
+    L = games.REGISTRY["eob2"].tables.SAVE_LAYOUT
+    return sum(data[L.header + i * L.char_size + 1] & 1 for i in range(6))
+
+
 class SavedParty(bytes):
     """(E3-8d) An EOB2 save's bytes, with our extras (the gambits) when it's one of ours."""
     extras: dict = {}

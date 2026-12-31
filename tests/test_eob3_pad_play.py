@@ -62,12 +62,16 @@ code, h = run("walk", [(200, ("pad", "axis", "lefty", -1.0)), (204, ("pad", "axi
 expect("stick up: a step forward (EOB3's up key)", [c for f, c in h.keys_posted if f >= 200][:1], [0x4800])
 expect("the dungeon seen", "dungeon" in h.pad_screens, True)
 
+expect("the pad's buttons on the row's hands", sorted(h.hand_buttons_shown), ["a", "b", "x", "y"])
+
 code, h = run("inventory", press(200, "start") + press(300, "start") + [(360, ("pad", "axis", "leftx", 0.0))])
 expect("Start: the inventory, Start again: closed", h.pad_screens[-2:], ["inventory", "dungeon"])
 
 code, h = run("shot", press(200, "start") + press(260, "dpad_right") + [(320, ("pad", "axis", "leftx", 0.0))])
 h.pg.image.save(h.canvas, str(Path(OUT) / "eob3_pad_inventory.png"))     # (the window: our frame on it)
 expect("the frame drawn on the inventory's slot", h.pad_frame_shown, True)
+
+expect("... none over the inventory", h.hand_buttons_shown, [])
 
 code, h = run("held", [(200, ("pad", "button", "y")), (240, ("pad", "button", "start")), (244, ("pad", "button_up", "start")),
                        (300, ("pad", "button_up", "y"))])

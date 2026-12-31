@@ -28,6 +28,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from aesop import story3
 from aesop.acf import decode, AcfError
 from aesop.gff import GffFile, GffError, palette as gff_palette, decode_bmp, decode_bma
 from aesop.xmidi import parse, TICKS_PER_SECOND
@@ -145,6 +146,8 @@ class Film:
         name = Path(str(getattr(gff, "path", ""))).name.upper()
         nums = gff.numbers("ACF")
         self.order = [n for n in ORDER.get(name, nums) if n in nums]
+        self._holds: dict = {}                    # (our addition: changed captions that need longer)
+        self._still = 0.0
         self._run = self._play()
 
     # ---- time ----
@@ -175,7 +178,17 @@ class Film:
     def advance(self, ms: float) -> None:
         if self.finished:
             return
+        if self._still > 0:                       # (the picture stands; the song plays on)
+            self._still -= ms
+            return
         self.now += ms
+        self._step()
+        if self._holds:
+            now = story3.checksum(self.screen[story3.TOP * W:])
+            if self._holds.get(now):
+                self._still, self._holds[now] = self._holds[now], 0
+
+    def _step(self) -> None:
         while not self.finished:
             w = self._wait
             if w is not None:
@@ -238,6 +251,7 @@ class Film:
             prog = decode(self.gff.chunk("ACF", n))
             bma = self.gff.chunk("BMA", n)
             frames = decode_bma(bma) if bma else []
+            story3.caption(self.gff, frames, self._holds)           # (our addition: changed captions)
             frame = 0
             for ins in prog:
                 op, a = ins.op, ins.args
@@ -275,6 +289,7 @@ class Film:
                     pics = decode_bmp(data)
                     if not pics:
                         raise GffError(f"BMP {a[1]} holds no picture")
+                    story3.caption(self.gff, pics[:1], self._holds)
                     self.slots[a[0]] = pics[0]
                     yield from self._until(start, 2)
                 elif op == 41:                                     # FreeBitmap

@@ -227,6 +227,15 @@ class ObjectSystem:
             return hook(index, args, lambda: self._send(index, message, args))
         return self._send(index, message, args)
 
+    def wrap(self, message: int, fn) -> None:
+        """(our addition) `fn` around a message, and around whatever is around it already: two of
+        our parts can watch the same message."""
+        inner = self.around.get(message)
+        if inner is None:
+            self.around[message] = fn
+        else:
+            self.around[message] = lambda index, args, proceed: fn(index, args, lambda: inner(index, args, proceed))
+
     def _send(self, index: int, message: int, args) -> int:
         k, off = self._resolve(self.list[index], message)
         if k is None:

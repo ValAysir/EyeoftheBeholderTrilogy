@@ -1395,14 +1395,24 @@ def draw_spellbook(buf: bytearray, hud: HudGraphics, book, slots: list, disabled
     L = book_layout()
     tx, ty, tw, th = L["tab"]
     ox, oy = L["tab_text"]
+    # (our addition) the enhanced look: the book in stone as the camp's menus, the chosen line red
+    in_stone = _recording(buf) is not None and bool(layout.get("cooldown_sweep"))
+
+    def box(x, y, w, h, *cols, pressed=False):
+        if in_stone:
+            stone(buf, x, y, w, h, lambda: draw_box(buf, x, y, w, h, *cols), pressed=pressed)
+        else:
+            draw_box(buf, x, y, w, h, *cols)
+
     for i in range(T.BOOK_PAGES):
         cols = (FRAME_LIGHT, FRAME_DARK, FILL) if i == book.level else (TAB_LIGHT, TAB_DARK, TAB_FILL)
-        draw_box(buf, i * tw + tx, ty, tw, th, *cols)
-        hud.font6.draw(buf, T.BOOK_TAB_NAMES[i], i * tw + tx + ox, ty + oy, BLACK)
-    draw_box(buf, *L["list"])
-    for box in (L["abort_box"], L["scroll_box"]):    # (EOB2: ABORT and the list's scroll button are boxes)
-        if box is not None:
-            draw_box(buf, *box, FRAME_LIGHT, FRAME_DARK, FILL)
+        box(i * tw + tx, ty, tw, th, *cols, pressed=i != book.level)
+        hud.font6.draw(buf, T.BOOK_TAB_NAMES[i], i * tw + tx + ox, ty + oy,
+                       (LIGHT_RED if i == book.level else WHITE) if in_stone else BLACK)
+    box(*L["list"])
+    for b in (L["abort_box"], L["scroll_box"]):      # (EOB2: ABORT and the list's scroll button are boxes)
+        if b is not None:
+            box(*b, FRAME_LIGHT, FRAME_DARK, FILL)
     line_x, line_y, line_h = L["line"]
     font = hud.font6
     base = book.level * 10 + book.offset
@@ -1413,7 +1423,11 @@ def draw_spellbook(buf: bytearray, hud: HudGraphics, book, slots: list, disabled
         y = line_y + line_h * i
         if shows_spell:
             text = names[d] if 0 <= d < len(names) else ""     # (an entry past the list: empty)
-            if book.selected == i and text:
+            if in_stone and text:
+                font.draw(buf, text, line_x, y, LIGHT_RED if book.selected == i else WHITE)
+                if book.selected == i:
+                    button_at = (line_x + font.text_width(text) + 3, y - 1)
+            elif book.selected == i and text:
                 _fill(buf, line_x, y, line_x + font.text_width(text) - 1, y + 5, DARK_BLUE)
                 font.draw(buf, text, line_x, y, WHITE, DARK_BLUE)
                 button_at = (line_x + font.text_width(text) + 3, y - 1)
@@ -1421,7 +1435,10 @@ def draw_spellbook(buf: bytearray, hud: HudGraphics, book, slots: list, disabled
                 font.draw(buf, text, line_x, y, WHITE, FILL)
     abort_back = DARK_BLUE if book.selected == 6 else FILL
     ax, ay = L["abort_text"]
-    font.draw(buf, "ABORT SPELL", ax, ay, WHITE, abort_back)
+    if in_stone:
+        font.draw(buf, "ABORT SPELL", ax, ay, LIGHT_RED if book.selected == 6 else WHITE)
+    else:
+        font.draw(buf, "ABORT SPELL", ax, ay, WHITE, abort_back)
     if book.selected == 6:
         button_at = (ax + font.text_width("ABORT SPELL") + 3, ay - 1)
     if pad_button and button_at:                     # (our addition) the controller's button that works

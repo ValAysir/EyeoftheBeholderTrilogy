@@ -423,7 +423,8 @@ class Interpreter:
                     ret = st[-1]
                     pc, fptr, self.top, depth = calls.pop()
                     del st[depth:]
-                    st.append(ret)
+                    st[-1] = ret                                  # (our fix: over the top, as a CALL's result; one
+                                                                  #  more left the off hand's recovery on the main)
                 elif op == 0x23:                                  # PASS
                     argc = code[pc]; pc += 1
                     args = st[len(st) - argc:] if argc else []

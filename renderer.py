@@ -863,6 +863,13 @@ class WideRenderer(EnhancedRenderer):
             out.append((pic, (x, y - self.crop)))
         return out
 
+    def _book_src(self) -> dict:
+        """(our fix) EOB2's spell book lies three pixels further left and one lower than EOB1's."""
+        import hud
+        x, y, w, h = hud.book_layout()["area"]
+        sx, sy, sw, sh = self.W.SRC_BOOK
+        return {} if x >= sx and x + w <= sx + sw and y + h <= sy + sh else {"book_src": (x, y, w, h)}
+
     def _state_of(self, game):
         party = list(getattr(game, "party", []))[:6]
         present = tuple(bool(c.present) for c in party) + (False,) * (6 - len(party))
@@ -880,7 +887,8 @@ class WideRenderer(EnhancedRenderer):
         inv = getattr(game, "inventory_char", None)
         return self.W.State(present=present, inventory=inv is not None,
                             inventory_side="left" if inv is not None and inv % 2 == 0 else "right",
-                            book=book is not None and book.open and not book.scroll_slot, dialog=dialog)
+                            book=book is not None and book.open and not book.scroll_slot, dialog=dialog,
+                            **self._book_src())
 
     # -- the picture --
     def _layout_pic(self, key, w, h):

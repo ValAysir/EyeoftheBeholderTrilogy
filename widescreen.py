@@ -121,6 +121,7 @@ class State:
     inventory: bool = False
     inventory_side: str = "right"     # (our addition) the side of the inventory's character's box
     book: bool = False
+    book_src: tuple = SRC_BOOK        # (our fix) where the game has it: EOB2's is a little wider and taller
     dialog: str | None = None         # "menu", "npc", "box" (defeat), "view" (a cutscene), "parchment",
                                       # "script_wide" (EOB2: a picture across the top and the box)
 
@@ -139,7 +140,7 @@ def pieces(st: State) -> list:
     if st.inventory:
         out.append(Piece("inventory", SRC_INVENTORY, inventory_rect(st.inventory_side), "over"))
     if st.book:
-        out.append(Piece("book", SRC_BOOK, BOOK, "over"))
+        out.append(Piece("book", st.book_src, BOOK if st.book_src == SRC_BOOK else fit(st.book_src, BOOK), "over"))
     if st.dialog == "menu":
         out.append(Piece("menu", SRC_MENU, fit(SRC_MENU, VIEW), "over"))
     elif st.dialog == "parchment":
@@ -202,6 +203,15 @@ SRC3_ARROWS = (117, 125, 61, 36)          # (step 111: the pad only - no strip u
 SRC3_INVENTORY = (176, 0, 144, 168)
 SRC3_MESSAGE = (0, 176, 288, 24)
 SRC3_CAMP = (288, 176, 32, 24)
+SRC3_TALK = (0, 119, 320, 81)             # a conversation's words and replies
+SRC3_TALK_PICTURE = (16, 6, 144, 98)      # its picture (inside EOB3's own frame)
+SRC3_WIDE_PICTURE = (0, 0, 320, 119)      # (a journey's, a scroll's: right across)
+TALK_BOX_W = 1384                         # (wider than EOB1/2's NPC box: EOB3's lines are longer)
+
+
+def talk_box() -> tuple:
+    h = round(TALK_BOX_W * SRC3_TALK[3] / SRC3_TALK[2])
+    return ((SCREEN_W - TALK_BOX_W) // 2, NPC_BOX_BOTTOM - h, TALK_BOX_W, h)
 # where a live click region may be without the whole frame being needed (x0, y0, x1, y1
 # inclusive): the view, the party panel whole (the pack slots are live even with the
 # inventory shut), the compass / spell panel, the arrows, CAMP
@@ -215,7 +225,11 @@ class State3:
     rows: tuple = (True, True, False)
     inventory: bool = False
     whole: bool = False
+    side: str = "right"          # (our fix) the side of the inventory's character's box, as State's
     spells: bool = False         # (step 109) EOB3's spell panel up (where its compass dial is)
+    talk: str | None = None      # (our addition) a conversation: "view", its picture where the view is;
+                                 # "wide", a picture across the top; "none", the dungeon still there
+    picture: bool = False        # (a conversation's picture still in the view, its box shut)
 
 
 def whole_frame(live, playfield: bool) -> bool:
@@ -233,9 +247,21 @@ def pieces3(st: State3, crop: int = 0) -> list:
     whole frame is fitted inside what's left)."""
     if st.whole:
         return [Piece("whole", (0, 0, 320, 200), fit((0, 0, 320, 200), (0, crop, SCREEN_W, SCREEN_H - 2 * crop)))]
-    out = [Piece("view", SRC3_VIEW, VIEW)]
+    if st.talk:                  # (as EOB1/2's: the picture, the party beside it, the words in a stone box)
+        wide = st.talk == "wide"
+        out = [Piece("picture", SRC3_WIDE_PICTURE, fit(SRC3_WIDE_PICTURE, VIEW)) if wide
+               else Piece("view", SRC3_VIEW, VIEW) if st.talk == "none"
+               else Piece("view", SRC3_TALK_PICTURE, fit(SRC3_TALK_PICTURE, VIEW))]
+        out += [Piece(f"box{i}", SRC3_BOX[i], BOXES[i], picture="cached" if wide else "frame", clicks=not wide)
+                for i in range(6) if st.rows[i >> 1]]
+        out += [Piece("arrows", SRC3_ARROWS, fit(SRC3_ARROWS, ARROWS), picture="cached", clicks=False),
+                Piece("camp", SRC3_CAMP, CAMP, picture="cached", clicks=False),
+                Piece("talk", SRC3_TALK, talk_box(), "over")]
+        return out
+    out = [Piece("view", SRC3_TALK_PICTURE, fit(SRC3_TALK_PICTURE, VIEW)) if st.picture
+           else Piece("view", SRC3_VIEW, VIEW)]
     for i in range(6):
-        if not st.rows[i >> 1] or (st.inventory and i & 1):
+        if not st.rows[i >> 1] or (st.inventory and (i & 1) == (st.side == "right")):
             continue
         out.append(Piece(f"box{i}", SRC3_BOX[i], BOXES[i], picture="cached" if st.inventory else "frame",
                          clicks=not st.inventory))
@@ -243,7 +269,7 @@ def pieces3(st: State3, crop: int = 0) -> list:
     if st.spells:                # (step 109: the compass dial not shown - the automap's letter, as EOB1/2's;
         out.append(Piece("compass", SRC3_COMPASS, fit(SRC3_COMPASS, BOOK), "over"))   # the spell panel is)
     if st.inventory:
-        out.append(Piece("inventory", SRC3_INVENTORY, fit(SRC3_INVENTORY, inventory_rect("right")), "over"))
+        out.append(Piece("inventory", SRC3_INVENTORY, inventory_rect(st.side), "over"))
     return out
 
 

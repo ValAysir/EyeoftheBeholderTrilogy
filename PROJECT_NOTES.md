@@ -2731,3 +2731,161 @@ read; cancelling gives it back.
 - "Crystal Rings" = the crimson rings; "Crystal Shield" = the seal at (22,13)
   on level 6. The Talon is matched by name (a +4 long sword is also type 1
   value 4). Test: tests/test_eob2_marks.py.
+
+## EOB3 play test 1 (2026-12-30, the user's playthrough)
+
+- Summon the Heroes of Darkmoon: more than four in the EOB2 save opens EOB2's
+  choose-four screen (transfer.choose_four), everyone picked to begin with;
+  deselect to four. host.summon_from, eob3_party.summon_party / keep_only (the
+  others lose their "present" flag; the gambits follow the chosen). Four or
+  fewer: no screen. Test: tests/test_eob3_summon_pick.py.
+- The controller's buttons on the chosen row's hands (host._draw_hand_buttons),
+  as EOB1/2's; Preferences' "buttons" choice from EOB1/2 applies. Checked in
+  tests/test_eob3_pad_play.py.
+- Redrawn item icons replace the originals: Screen keeps what each icon pixel
+  covered (under_pixels / under_owner), Composer.base() takes the old icon out
+  of the frame shown. Icons only - the common arrows / CAMP overlay still needs
+  the picture under it. Test: tests/test_eob3_icon_overlay.py.
+- Known: tests/test_aesop_host.py hangs when EOB3_DATA has a SAVEGAME folder
+  (it did before these changes too).
+
+## EOB3 play test 2 (2026-12-30, the user's playthrough)
+
+- Summon / Gather: every item keeps its EOB2 place (aesop/transfer.PLACE_OF). Thirdeye's sorting moved
+  a held spell book or holy symbol to the belt, put a spare dagger in the hand, and dropped the last
+  things when pack and belt were full. EOB2's own things (keys, gems, spheres, magic dust, the Medusa
+  Shield, Khelben's coin) have no EOB3 item and stay behind.
+- The off hand is inventory slot 20 (17 is a ring's): party3.HAND_SLOTS / acts3.HAND_SLOT said 17, so
+  gambits never used an off-hand weapon, book or symbol.
+- EOB3's scripts don't read memorised spells: the first spells (Cure Light Wounds / Magic Missile) are
+  now given in the game (host._give_starting_spells).
+- EOB2's joined characters (portrait -1..-6) had no face: now EOB3's portraits 44-49, drawn as them
+  (eob3_faces.use_eob2_npcs; hi-res: hires/eob2/portraits/npcs). A party summoned before this keeps
+  its blank faces: summon again.
+- The pad as EOB1/2's: a "target" screen while EOB3 asks for a character (spells, "which mage?");
+  R2 the row above; B leaves the inventory and the camp; an inventory tap uses books, symbols, potions,
+  wands, food and takes / puts the rest; the spell panel: up / down the memorised spells, left / right
+  the level, A shown by the line; memorise: A / Y add, X takes away; a save with no name typed gets
+  "Level 3 30 Dec 18:12"; flicks know what lies on the floor (left / right the square ahead); rumble.
+  The game's answers come through eob3_pad.Look (host.PadLook).
+- The wide layout: the pad's inventory frame no longer drawn a second time on the party boxes.
+- Tests: test_eob3_summon_play (new), test_eob3_pad, test_aesop_transfer, test_eob3_summon_pick.
+
+### EOB1's additions EOB3 hasn't got yet (checked against the code, 2026-12-30)
+
+1. (moved to the end: 17.)
+2. (done, see below) Quick save / load, autosave.
+3. (done, see below) Rest Until Healed, rest for spells only, the rest's music and quiet.
+4. Combat log (steps 39-40).
+5. Item descriptions on the inventory (step 43), damage per turn (step 35).
+6. Status icons on the portraits (20 Dec).
+7. (done, see below) Hands: the cooldown sweep and dimmed unusable hands (steps 18-19).
+8. Automap "to do" marks (step 48; blue marks as EOB2's).
+9. (done, see below) Stone camp and menu boxes (steps 20-26).
+10. Preferences in the game: music volume, buttons, rumble, combat log (EOB3 uses what EOB1/2 set).
+11. Replacement music files, level and boss music (steps 15, 17).
+12. Extra lettered portraits, 38b... (step 47).
+13. (done, see below) Thrown items returning to the hand.
+14. The cone of cold's vortex (do_ice). (The dead skull is done.)
+15. Art: no redrawn EOB3 walls, monsters, menus or own icons yet (91 icons are borrowed).
+16. Picking locks with the picks still in the pack (step 37), experience for locks and forced doors
+    (step 43), bows and slings adding their own damage (step 36), the party's spoken remarks (21 Dec):
+    nothing of ours for these in aesop/; what EOB3's own scripts do instead isn't checked.
+17. Journal: quests, side quests, the log tab (steps 8-10, 43). Waits for the user's changes to EOB3's
+    story (2026-12-30): its quests would follow from them.
+Checked with the user's saves (Lv12 21 Dec, Start): every item EOB3 has a counterpart for arrives in its
+EOB2 place; Giulia' opens her book and casts Magic Missile with the pad. Not tried with a real controller.
+
+### EOB3's quick save and autosave (2026-12-30; aesop/saves3, savefiles, eye, host; tests/test_eob3_quicksave)
+
+- F5 / F8 and the autosave on arriving at another level, as EOB1/2's. Ordinary EOB3 saves in SAVEGAME as
+  slots 90 (quick) and 91 (auto), outside EOB3's twelve, with their gambits and automap; the launcher's
+  Continue counts them (last_save.json: "Autosave (level 4)").
+- Saving waits for the dungeon's own loop (gambits3.busy), up to a second for F5; an item held stays held.
+- Loading: savefiles.slot_to_live puts the slot's files in place as the live TMP files, then LoadSave starts
+  the program again in MODE_CINE (EOB3's own way back from a film) - from anywhere, the title included.
+  eye.live_slot gives the slot's gambits and automap back after resume_items.
+- EOB3's Restore Game list has QUICK and AUTO beside CANCEL when there are such saves: the mouse, or left /
+  right then Enter / A.
+- The Medusa Shield stays behind when a party is summoned (the user's choice).
+
+### EOB3's thrown items, the inventory's side and its stone (2026-12-30; tests/test_eob3_thrown_stone)
+
+- aesop/thrown3: an item an attack throws or shoots ("launch from inventory") is marked with its owner and
+  slot; stepping onto its square gives it back - the hand, arrows to the quiver, else belt, else pack (EOB3
+  refills the hand from the pack too); no room: it stays. Things thrown by clicking the view don't come back.
+  Kept beside a save as THROWN_nn.json.
+- The wide layout's inventory opens over its character's side (widescreen.State3.side; it was always right).
+- The three pages (equipment, character, gambits) use common ui/layout/inventory and stats: hires.
+  Composer._stone_inventory. EOB3 draws the equipment page as "Auxiliary display" 4 and the character page
+  as a flat panel (colour 183) over it. Icons, the pad's frame and the face go onto the art's own places
+  (STONE_SLOTS, measured from the art); the art's quiver is 12 pixels left of EOB3's, so clicks there are
+  moved (Composer.to_theirs). Both layouts; Original graphics keep EOB3's own.
+
+### EOB3's Rest Until Healed, and its dialogue as text (2026-12-30; tests/test_eob3_rest, test_export_dialogue_eob3)
+
+- aesop/rest3: a line "Rest Until Healed" second in EOB3's camp menu (its "menu" object's arrays hold 16
+  lines; the scripts are told the line's old number; the letters P, M, D, B, S, R, E keep their lines).
+  It is EOB3's own rest with "Shall your healers aid the injured?" and "Do you wish to rest until all wounds
+  are healed?" answered yes and the hours 8 times as quick. Rest answers both no: spells only; nobody with
+  spells to learn: it says so. Poison and starving still ask; monsters, a key or a click still end it.
+- While resting: no sound effects, and music/camp.ogg of the enhanced graphics (eob3's, else eob1's, else
+  eob2's), else EOB3's character creation theme (host.rest_begin / rest_end).
+- ObjectSystem.wrap: two of our parts around one message. slides3 and rest3 both watch "show"; with
+  `around[...] =` the second put the first out.
+- export_dialogue_eob3.py writes dialogue_eob3.txt: films (transcribed), conversations with their replies
+  and branches, scrolls, remarks, plaques, by EYE.RES string number. The game reads EYE.RES, not this file.
+
+### EOB3's story changed: the Bhaalspawn and the Nether Scroll (2026-12-31, the user's text; tests/test_eob3_story)
+
+- The user's story: the stranger is a Bhaalspawn posing as a Harper, the artifact a Nether Scroll; Elminster
+  speaks at the lich's death. dialogue_eob3.txt is the source; after an edit:
+  `python import_dialogue_eob3.py --data-dir <EOB3> dialogue_eob3.txt` writes aesop/story3_text.py (only the
+  lines that differ, each with a checksum of the original line: another EYE.RES keeps its own words).
+  The unedited export gives empty tables: the original story.
+- aesop/story3: runtime._string_resource and rt_load_string ask it for a string's words. The films' captions are
+  part of their pictures (rows 122-199, colour 11 on 10): story3.caption redraws the strip in EYE.RES's "Ornate
+  font" (185), which is the captions' own lettering, as cine decodes the pictures. A caption too long for its
+  time (18 letters a second) makes the film stand still that much longer, once; the song plays on.
+- The game wraps a reply over 320 pixels onto a second line; only the last of the replies has room for it.
+- Left: the pictures (the user: later). The user's answers on the last old lines: #1223 says "Child of Murder",
+  #1079 the Nether Scroll (and "scroll" for "tome"), #1214 stays; the lich is Acwellen everywhere.
+
+### EOB3's off hand, spell panel and splats (2026-12-31, the user's play test; tests/test_eob3_hands_book)
+
+- The off hand stuck after an attack: vm's RTS put a subroutine's result on the stack as one entry more, not
+  over the top as a CALL's. Only the class PC uses a JSR's result inside an expression (4 places: a hand's
+  recovery, L:timer[hand]): the 0 left over became the index, so the off hand's countdown went to the main
+  hand and its own never ran. Saves hold such hands: party3.free_stuck_hands, once a second.
+- The spell panel's level is the PC's B:sp_lvl (77 mage, 78 cleric; 1-9), not magic's static 68, which is the
+  page of six: the pad's left / right always went to the second or ninth tab, and a gambit found only spells on
+  the tab last looked at. acts3.cast now turns the panel to the spell's level and puts the tab back.
+- Common stone (aesop.hires): the spell panel put together from ui/layout/window and button (there's no picture
+  of a book, EOB1/2's isn't redrawn either); green and red splat, hand_slot for CAN'T REACH / NO AMMO, dead_face.
+  The splats are see-through, so they take the original's place as the icons do. The words on them centred.
+- Screen.hash_rect keeps the lines it hatches over (a resting book lost its spells' names in the common font).
+
+### The rest of EOB3 in stone; EOB1/2's spell book in stone (2026-12-31; tests/test_eob3_stone_pages)
+
+Only the enhanced looks: the original graphics are as they were.
+- hud.draw_spellbook: the book's boxes through hud.stone, the chosen level, spell and ABORT SPELL red.
+  The wide layout cut EOB2's book off by 3 pixels at the left and 1 below (it's not in EOB1's place):
+  widescreen.State.book_src, renderer.WideRenderer._book_src.
+- aesop.hires Composer._stone_pages: which page is up comes from host._stone_ui (the camp's and menus' statics:
+  B0 the outtake open, B1 its box; menu byte 0 the choice, 5 their number, words from 6 their rows). The camp's
+  pages: a panel, a button for each line, the words in the common font. Conversations, journeys, scrolls: the
+  words flow again in the box, as large as fits, a button for each reply. Composer.to_theirs turns a click on a
+  button into the row the game listens to.
+- widescreen.State3.talk: "view" (a face in the view), "wide" (a picture across the top) or "none" (only words);
+  the party stays beside it. The message box is empty meanwhile (the words' box lies over it).
+- EOB3's hatching: Composer._unhatched gives the picture back and darkens it: a resting hand swept as EOB1/2's
+  (host._resting), names that can't be chosen dimmed, an unconscious face darkened.
+- Not done: the game's first menu and making characters (their pictures are EOB3's own; gap 15).
+
+### EOB3's cooldowns: the spell panel, the book in the hand, a smooth sweep (2026-12-31; tests/test_eob3_stone_pages)
+
+- The PC's L:timer has eleven places: 0, 1 the hands, 3, 4 the magic's rest (mage, cleric; B:m_stat, 65, says it's on).
+  They count down once in about 6 of our frames, the last step at 0: a hand's rest is only five steps. host._to_go
+  counts the time since the last step too (48 steps to a rest, as renderer.COOLDOWN_STEPS).
+- host._resting: "hands", "books" (the hand with the spell book or holy symbol after a cast, which EOB3 doesn't
+  mark at all) and "panel" (the open spell panel's). Composer._shades lie under the lines, _over over them (the panel).

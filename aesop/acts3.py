@@ -18,13 +18,14 @@
 aesop.acts3 - (EOB3 step E3-8d) what a gambit does, done by EOB3's own commands: the messages
 the scripts send when a player clicks (traced; see tests/test_eob3_acts.py).
 
-- A hand: PC "use/attack request" [inventory slot 16/17, 0] (the kernel's right-click on the
+- A hand: PC "use/attack request" [inventory slot 16/20, 0] (the kernel's right-click on the
   hand sends it), then kernel "refresh players".
 - A potion: its "use" [drinker] - it is used up through the drinker's own "drop item", so only
   a potion the drinker carries (EOB3 leaves one in another's pack where it was).
 - A spell: the hand with the book / holy symbol used (PC "use/attack request": the spell panel,
-  magic "activate"), the panel's cursor put on the spell (magic statics 68 the level tab,
-  71 the line; its lists at 7 + 6 * tab + line hold the spell's number in its list), then
+  magic "activate"), the panel turned to the spell's level (the character's sp_lvl), its cursor put
+  on the spell (magic statics 68 the page of six, 71 the line; the level's castings, a line
+  each, at 7 + 6 * page + line: the spell's number in its list), then
   magic "spell selected" - EOB3's own: the memorised spell used up (Turn Undead never is),
   "cast spell", the caster's "magic recovery" - and magic "deactivate". A spell that asks
   "on which character?" is answered with a click on that character's portrait.
@@ -37,11 +38,13 @@ from __future__ import annotations
 
 from aesop import party3
 
-HAND_SLOT = (16, 17)
+HAND_SLOT = (16, 20)
 MAGE, CLERIC = 0, 1
 TURN_UNDEAD = 115
 # the magic panel's statics
-M_USER, M_ACTIVE, M_TYPE, M_TAB, M_LINE, M_LISTS, M_LINES = 1, 0, 67, 68, 71, 7, 6
+M_USER, M_ACTIVE, M_TYPE, M_PAGE, M_LINE, M_LISTS, M_LINES = 1, 0, 67, 68, 71, 7, 6
+SP_LVL = 77                        # the PC's: the panel's level tab (1-9), a byte for mage and for cleric
+TABS = (9, 7)                      # (a cleric's spells end at the seventh)
 PORTRAITS = [(185 + 72 * c, 11 + 52 * r, 215 + 72 * c, 42 + 52 * r) for r in range(3) for c in range(2)]
 PLATE = (236, 38, 265, 51)
 HEADER = (181, 3, 316, 34)
@@ -127,6 +130,17 @@ def magic_object(rt) -> int | None:
     return next((i for i in range(len(ob.list)) if ob.class_of(i) == "magic"), None)
 
 
+def panel_user(rt) -> tuple:
+    """Whose spell panel is open: (the character's object, MAGE or CLERIC); (None, 0): it's shut."""
+    mg = magic_object(rt)
+    if mg is None:
+        return None, 0
+    M, mb = rt.objects.statics(mg), rt.objects.cls("magic").base
+    if not M[mb + M_ACTIVE]:
+        return None, 0
+    return int.from_bytes(M[mb + M_USER:mb + M_USER + 2], "little"), M[mb + M_TYPE]
+
+
 def cast(host, pc: party3.PC3, spell: int, target_box: int | None = None) -> bool:
     """Cast a memorised spell through EOB3's spell panel. True: EOB3 cast it."""
     rt = host.runtime
@@ -149,18 +163,23 @@ def cast(host, pc: party3.PC3, spell: int, target_box: int | None = None) -> boo
         _refresh(rt)
         return False                              # (EOB3 opened no panel: recovering, say)
     want = spell_index(spell)
-    at = next(((tab, line) for tab in range(9) for line in range(M_LINES)
-               if M[mb + M_LISTS + 6 * tab + line] == want), None)
+    P, tab_at = ob.statics(me.obj), ob.cls("PC").base + SP_LVL + kind
+    was_tab, P[tab_at] = P[tab_at], want // 10 + 1   # (our fix: the spell's level, not the tab last looked at)
+    ob.send(mg, msg(rt, "update"), [])               # (the panel's list made for it)
+    at = next(((page, line) for page in range(9) for line in range(M_LINES)
+               if M[mb + M_LISTS + 6 * page + line] == want), None)
     if at is None:
+        P[tab_at] = was_tab
         ob.send(mg, msg(rt, "deactivate"), [])
         _refresh(rt)
         return False
-    M[mb + M_TAB], M[mb + M_LINE] = at              # (the panel's cursor, as a click puts it)
+    M[mb + M_PAGE], M[mb + M_LINE] = at              # (the panel's cursor, as a click puts it)
     host.gambit_target = target_box               # (answered if EOB3 asks "on which character?")
     try:
         ob.send(mg, msg(rt, "spell selected"), [])
     finally:
         host.gambit_target = None
+    P[tab_at] = was_tab
     if M[mb + M_ACTIVE]:
         ob.send(mg, msg(rt, "deactivate"), [])
     _refresh(rt)
@@ -171,10 +190,56 @@ def cast(host, pc: party3.PC3, spell: int, target_box: int | None = None) -> boo
 CAMP_SELECTING = 5                 # camp's "selecting": choosing a character for a spell
 
 
-def camp_selecting(rt) -> bool:
+CAMP_PICKED = 195                  # (word) -1 while it waits, else the box picked (-2: Esc)
+CAMP_SPELL_MENU = 159              # (word) the memorise / pray page's menu object
+
+
+def _camp(rt):
+    """(the camp object's statics, the class's own block in them) or None."""
     ob = rt.objects
     camp = next((i for i in range(len(ob.list)) if ob.class_of(i) == "camp"), None)
-    return camp is not None and bool(ob.statics(camp)[ob.cls("camp").base + CAMP_SELECTING])
+    return None if camp is None else (ob.statics(camp), ob.cls("camp").base)
+
+
+def camp_selecting(rt) -> bool:
+    """EOB3 waits for a character to be picked (the flag alone stays on for the page after)."""
+    got = _camp(rt)
+    return got is not None and bool(got[0][got[1] + CAMP_SELECTING]) \
+        and party3._w(got[0], got[1] + CAMP_PICKED) == -1
+
+
+def spell_page(rt) -> bool:
+    """Is the camp's memorise / pray page up?"""
+    got = _camp(rt)
+    if got is None or not got[0][got[1] + CAMP_SELECTING] or party3._w(got[0], got[1] + CAMP_PICKED) < 0:
+        return False
+    menu = party3._w(got[0], got[1] + CAMP_SPELL_MENU)
+    return menu > 0 and rt.objects.class_of(menu) == "menu"
+
+
+def camp_menu(rt) -> bool:
+    """The camp's own menu up and listening (its letters' handler registered), nothing over it."""
+    got = _camp(rt)
+    if got is None or not got[0][got[1]] or got[0][got[1] + CAMP_SELECTING]:
+        return False
+    ob = rt.objects
+    want = msg(rt, "camp accelerators")
+    return sum(1 for i in range(len(ob.list)) if ob.class_of(i) == "menu") == 1 \
+        and any(r.client >= 0 and r.message == want for r in rt.events.nr)
+
+
+CAMP_TITLE = 161                   # (word) the save's name being typed: its "input" object
+
+
+def naming_save(rt) -> str | None:
+    """The save's name as typed so far while EOB3 asks for it, else None."""
+    got = _camp(rt)
+    if got is None:
+        return None
+    box = party3._w(got[0], got[1] + CAMP_TITLE)
+    if box <= 0 or rt.objects.class_of(box) != "input":
+        return None
+    return bytes(rt.objects.statics(box)[:30]).split(b"\0", 1)[0].decode("latin-1").rstrip("_ ")
 
 
 def answer_target(host) -> None:

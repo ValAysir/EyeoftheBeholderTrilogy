@@ -21,7 +21,7 @@ gambits. Nothing here writes.
 - The party: class "PC" objects whose PC_num is 0-5 (the panel's box: 0-3 the party, 4-5 the
   NPC row; 255 = not with the party). Its statics (the PC class's own block):
   PC_num 0, h_stat 67 (2 bytes: a hand busy while & 3), inventory 81 (26 words; the hands
-  are slots 16 and 17 - "use/attack request" takes the slot), quiver 133, arrows 135, name 137 (20), classes 158 (EOB2's class numbering),
+  are slots 16 and 20 (17 and 18 are the rings) - "use/attack request" takes the slot), quiver 133, arrows 135, name 137 (20), classes 158 (EOB2's class numbering),
   PCstat 161 (2 poisoned, 4 paralysed, 8 petrified - EOB3's unpoison / unparalyze / unpetrify),
   levels 163 (3), hpts 171, hmax 173, food 177 (0-100), magiceffects 199 (dword),
   spell_cnt 209 (200: memorised, by spell).
@@ -39,7 +39,7 @@ from dataclasses import dataclass, field
 PC_NUM, H_STAT, INVENTORY, QUIVER, ARROWS, NAME = 0, 67, 81, 133, 135, 137
 CLASSES, PCSTAT, LEVELS, HPTS, HMAX, FOOD, EFFECTS, SPELL_CNT = 158, 161, 163, 171, 173, 177, 199, 209
 INVENTORY_SLOTS, NAME_LEN, SPELLS = 26, 20, 200
-HAND_SLOTS = (16, 17)
+HAND_SLOTS = (16, 20)                   # (our fix: was 17, a ring's - the off hand never acted)
 POISONED, PARALYSED, PETRIFIED = 2, 4, 8
 NOT_IN_PARTY = 255
 BOXES = 6
@@ -123,6 +123,25 @@ def party_place(rt) -> tuple:
     k = rt.objects.statics(0)
     x, y, facing, level = k[KERNEL_PLACE:KERNEL_PLACE + 4]
     return level, x, y, facing
+
+
+HAND_TIMERS = 1                              # (dwords: a hand's recovery counted down, -1 none; 3, 4: magic's)
+M_STAT = 65                                  # (bytes: resting after a cast - mage's, cleric's)
+
+
+def free_stuck_hands(rt) -> int:
+    """(our fix) A hand "recovering" with no time left to run stays so for ever: saves from before the
+    interpreter's JSR fix hold the off hand like that. Freed; how many were."""
+    ob = rt.objects
+    freed, b = 0, ob.cls("PC").base
+    for p in party(rt):
+        S = ob.statics(p.obj)
+        for h in (0, 1):
+            at = b + HAND_TIMERS + 4 * h
+            if S[b + H_STAT + h] & 5 and int.from_bytes(S[at:at + 4], "little", signed=True) < 0:
+                S[b + H_STAT + h] &= ~5 & 0xFF
+                freed += 1
+    return freed
 
 
 def party(rt) -> list[PC3]:

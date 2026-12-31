@@ -82,8 +82,8 @@ host.Host._pad_tick = orig
 expect("the Quick Start Party, in its boxes", [r[:4] for r in GOT["party"]],
        [(0, "Sir Mikeal", 2, 10), (1, "Stonebeard", 7, 10), (2, "Salina", 3, 11), (3, "Lady Reeya", 4, 11)])
 expect("... hit points and food", [r[4:] for r in GOT["party"]], [(97, 97, 100), (90, 90, 100), (35, 35, 100), (83, 83, 100)])
-expect("the hands (inventory slots 16, 17)", GOT["hands"],
-       [("short sword", ""), ("axe", ""), ("staff", ""), ("mace", "")])
+expect("the hands (inventory slots 16, 20: 17 is a ring's)", GOT["hands"],
+       [("short sword", "shield"), ("axe", "shield"), ("staff", "spellbook"), ("mace", "shield")])
 expect("... none recovering", GOT["busy"], [(False, False)] * 4)
 print("   carried:", GOT["carried"])
 expect("the party carries rations or potions", any("ration" in k or "potion" in k for k in GOT["carried"]), True)

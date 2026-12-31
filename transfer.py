@@ -429,11 +429,12 @@ def _choose_source(view, srcs):
     return None if view.highlight >= len(srcs) else srcs[view.highlight][1]
 
 
-def _choose_four(view):
+def _choose_four(view, selection: int = 0):
     """TransferPartyWiz::selectCharactersMenu: pick (or unpick) places 0-5;
-    CANCEL (6) or OK (7) - OK only with exactly four."""
+    CANCEL (6) or OK (7) - OK only with exactly four. `selection`: those picked to
+    begin with (EOB3's Summon: everyone, to deselect)."""
     from games import T
-    view.mode, view.selection, view.highlight = "choose", 0, 0
+    view.mode, view.selection, view.highlight = "choose", selection, 0
     while True:
         ev = yield view
         update = False
@@ -531,6 +532,19 @@ def choose_save(screen, clock, hud, palette, scale: int, srcs, title: str = S_SU
     view = TransferView()
     view.title = title
     return _run_dialog(screen, clock, hud, palette, scale, Dialog(_pick_save(view, srcs, none_text)))
+
+
+def _pick_four(view, chars):
+    view.chars = chars
+    everyone = sum(1 << i for i, c in enumerate(chars[:6]) if c.present)
+    return (yield from _choose_four(view, everyone))
+
+
+def choose_four(screen, clock, hud, palette, scale: int, chars):
+    """(EOB3's Summon, our addition) Everyone shown and picked; deselect down to four:
+    the four as bits, None if cancelled, False if the window was closed."""
+    got = _run_dialog(screen, clock, hud, palette, scale, Dialog(_pick_four(TransferView(), chars)))
+    return got if got is False else (got or None)
 
 
 def run(screen, clock, hud, palette, scale: int = 3):

@@ -308,6 +308,29 @@ def copy_slot(src_folder, dst_folder, slot: int, name: str | None) -> None:
     write_dir(dst / "SAVEGAME.DIR", names)
     drop_gambits(dst, slot)                            # (E3-8d) another save there: not its gambits
     drop_automap(dst, slot)                            # (step 109) nor its automap
+    drop_returning(dst, slot)                          # nor its thrown items
+
+
+def has_slot(save_dir, slot: int) -> bool:
+    """A whole save in the slot: its party, and the level the party stands on."""
+    recs = read_range(Path(save_dir) / f"ITEMS_{slot:02d}.BIN")
+    if len(recs) != 1000 or recs[0].cls is None or len(recs[0].data) < KERNEL_PLACE + 4:
+        return False
+    level = recs[0].data[KERNEL_PLACE + 3]
+    return len(read_range(Path(save_dir) / f"LVL{level:02d}_{slot:02d}.BIN")) == 1000
+
+
+def slot_to_live(save_dir, slot: int) -> bool:
+    """(quick load) A slot's files as the live game's (ITEMS.TMP, LVLnn.TMP), all or none."""
+    if not has_slot(save_dir, slot):
+        return False
+    d = Path(save_dir)
+    txn = Staged(d)
+    txn.copy(f"ITEMS_{slot:02d}.BIN", "ITEMS.TMP")
+    for n in range(1, 15):
+        if (d / f"LVL{n:02d}_{slot:02d}.BIN").is_file():
+            txn.copy(f"LVL{n:02d}_{slot:02d}.BIN", f"LVL{n:02d}.TMP")
+    return txn.commit()
 
 
 def fresh_quick_start(install_dir, save_dir) -> None:
@@ -443,5 +466,33 @@ def load_automap(save_dir, slot: int) -> str:
 def drop_automap(save_dir, slot: int) -> None:
     try:
         automap_path(save_dir, slot).unlink()
+    except OSError:
+        pass
+
+
+# ---- (aesop.thrown3) the thrown items waiting to come back, beside each slot ----
+
+def returning_path(save_dir, slot: int) -> Path:
+    return Path(save_dir) / f"THROWN_{slot:02d}.json"
+
+
+def save_returning(save_dir, slot: int, data: dict) -> None:
+    try:
+        returning_path(save_dir, slot).write_text(json.dumps(data))
+    except OSError as exc:
+        print(f"[eob3] the thrown items' marks not saved: {exc}")
+
+
+def load_returning(save_dir, slot: int) -> dict:
+    try:
+        got = json.loads(returning_path(save_dir, slot).read_text())
+    except (OSError, ValueError):
+        return {}
+    return got if isinstance(got, dict) else {}
+
+
+def drop_returning(save_dir, slot: int) -> None:
+    try:
+        returning_path(save_dir, slot).unlink()
     except OSError:
         pass

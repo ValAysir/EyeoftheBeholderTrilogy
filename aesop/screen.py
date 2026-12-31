@@ -127,6 +127,13 @@ class Screen:
         self.wants = None                      # wants(resource, shape): it has a replacement
         self._stamp_ids: dict[tuple, int] = {}
         self.stamp_pixels: dict[int, int] = {}  # id -> pixels its last draw wrote (all shown: whole)
+        # (our fix) pictures whose replacement takes the original's place (the item icons:
+        # overlay(resource, shape) -> bool): what each of their pixels covered is kept, so the
+        # original can be left out of the frame the player sees
+        self.overlay = None
+        self.under_pixels = bytearray(W * H)
+        self.under_owner = bytearray(W * H)
+        self.overlay_at: dict[int, list] = {}   # id -> the pixels its picture wrote
 
     # ---- resources ----
     def shapes(self, num: int) -> Shapes:
@@ -183,9 +190,12 @@ class Screen:
         if self.owner is None:
             return
         shown = set(self.owner)
+        for sid, at in self.overlay_at.items():       # (what shows under an icon still counts)
+            shown.update(self.under_owner[p] for p in at if self.owner[p] == sid)
         for sid in [i for i in self.stamps if i not in shown]:
             self._stamp_ids.pop(self.stamps.pop(sid), None)
             self.stamp_pixels.pop(sid, None)
+            self.overlay_at.pop(sid, None)
 
     # ---- drawing ----
     @staticmethod
@@ -246,6 +256,29 @@ class Screen:
         flip_x, flip_y = mirror & 1, mirror & 2
         native = dw == w and dh == h
         wrote = 0
+        if sid and self.overlay is not None and self.overlay(num, index):
+            at = []
+            for sy in range(y_from, y_to + 1):
+                ry = (sy - y) * h // dh
+                if flip_y:
+                    ry = h - 1 - ry
+                for sx in range(x_from, x_to + 1):
+                    rx = (sx - x) * w // dw
+                    if flip_x:
+                        rx = w - 1 - rx
+                    k = ry * w + rx
+                    if mask[k]:
+                        p = sy * W + sx
+                        if own[p] not in self.overlay_at:      # (over another icon: what was
+                            self.under_pixels[p] = out[p]      #  under that one stays)
+                            self.under_owner[p] = own[p]
+                        out[p] = px[k]
+                        own[p] = sid
+                        at.append(p)
+            self.overlay_at[sid] = at
+            self.stamp_pixels[sid] = len(at)
+            self.dirty = True
+            return
         for sy in range(y_from, y_to + 1):
             ry = sy - y if native else (sy - y) * h // dh
             if flip_y:
@@ -354,9 +387,12 @@ class Screen:
             x1, x2 = x2, x1
         if y2 < y1:
             y1, y2 = y2, y1
+        kept = list(self.text_runs) if self.text_runs is not None else None
         for y in range(y1, y2 + 1):
             for x in range(x1 + ((x1 ^ y) & 1), x2 + 1, 2):
                 self._plot(x, y, colour)
+        if kept is not None:                       # (our fix: hatched over, not wiped - a resting book's spells)
+            self.text_runs[:] = kept
         self.dirty = True
 
     # ---- text windows ----

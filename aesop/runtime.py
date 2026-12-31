@@ -36,6 +36,7 @@ import random
 
 from aesop.events import EventSystem, SYS_KEYDOWN
 from aesop.screen import Screen, format_sop
+from aesop import story3
 from aesop.vm import decode_addr
 
 # what a wrong or damaged resource raises in the loaders (bitmap, palette, font, res)
@@ -122,6 +123,7 @@ class Runtime:
         self.objects = None
         self.vm = None
         self.mem: dict[int, int] = {}
+        self.extra_strings: dict[int, str] = {}      # string numbers of our own (aesop.rest3)
         self.record = record
         self.calls: list[tuple[str, tuple[int, ...]]] = []
         self.unknown: set[str] = set()
@@ -159,13 +161,15 @@ class Runtime:
         return self.vm.read_string(addr) if self.vm is not None and decode_addr(addr)[0] else ""
 
     def _string_resource(self, num: int) -> str:
+        if num in self.extra_strings:              # (our own lines in EOB3's menus: aesop.rest3)
+            return self.extra_strings[num]
         try:
             data = self.res.entry(num).data
         except (KeyError, IndexError):
             return ""
         if data[:2] == b"S:":
             data = data[2:]
-        return data.split(b"\0", 1)[0].decode("latin-1")
+        return story3.string(num, data.split(b"\0", 1)[0].decode("latin-1"))   # (our addition: the story's changes)
 
     def _format(self, fmt: str, args) -> str:
         return format_sop(fmt, list(args), self._string, self._string_resource)
@@ -445,7 +449,9 @@ class Runtime:
         except KeyError:
             return 0
         if data[:2] == b"S:":
-            self.vm.write_bytes(a[0], data[2:])
+            old = data[2:].split(b"\0", 1)[0].decode("latin-1")
+            new = story3.string(a[1] & 0xFFFF, old)
+            self.vm.write_bytes(a[0], data[2:] if new == old else new.encode("latin-1", "replace") + b"\0")
         return 0
 
     # ---- sound (E3-5) ----

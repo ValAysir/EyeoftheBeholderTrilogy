@@ -26,3 +26,5 @@ hires/**/video/
 export_eob*/
 templates/
 dialogue.txt
+# (the whole of EOB3s script, with the changed lines in it: aesop/story3_text.py has those alone)
+dialogue_eob3.txt

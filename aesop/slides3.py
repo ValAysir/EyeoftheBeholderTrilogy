@@ -88,7 +88,7 @@ class Recorder:
             return
         for name, fn in (("draw floor", self._floor), ("draw walls", self._walls_msg),
                          ("draw objects", self._objects), ("draw", self._draw), ("show", self._show)):
-            ob.around[acts3.msg(rt, name)] = fn
+            ob.wrap(acts3.msg(rt, name), fn)       # (aesop.rest3 watches "show" too)
         scr = rt.screen
         real = type(scr).draw_bitmap.__get__(scr)
 

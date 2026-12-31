@@ -54,6 +54,7 @@ expect("A hold: the second's bottom hand pressed", m.apply(("face_hold", 1, 1, "
 expect("... released when the button comes up", (m.release(), m.release()), ([("release",)], []))
 expect("L2: row 1", (m.apply(("l2",), D), m.row), ([], 1))
 expect("L2 again: no NPC row -> back to row 0", (m.apply(("l2",), D), m.row), ([], 0))
+expect("R2: the row above, round to the last", (m.apply(("r2",), D), m.row, m.apply(("r2",), D), m.row), ([], 1, [], 0))
 expect("Start: the chosen character's portrait (A chose the second)", m.apply(("inventory",), D), [("click", 272, 26, "left")])
 m.apply(("face_tap", 0, 0, "y"), D)
 expect("... Y chose the first", m.apply(("inventory",), D), [("click", 200, 26, "left")])
@@ -70,7 +71,13 @@ expect("inventory: frame on the first pack slot", m.frame(INV), PACK[0])
 expect("right: the slot beside", (m.apply(("dpad", "right"), INV), m.frame(INV)), ([], PACK[1]))
 expect("down: the slot below", (m.apply(("move_backward",), INV), m.frame(INV)), ([], PACK[3]))
 m.apply(("dpad", "up"), INV)
-expect("face tap: use it (right click)", m.apply(("face_tap", 0, 0, "y"), INV), [("click", 206, 47, "right")])
+expect("face tap: take it (a left click)", m.apply(("face_tap", 0, 0, "y"), INV), [("click", 206, 47, "left")])
+m.look.usable = lambda rect: True
+expect("... a book, potion...: used where it lies", m.apply(("face_tap", 0, 0, "y"), INV), [("click", 206, 47, "right")])
+m.look.holding = lambda: True
+expect("... with an item held: put there", m.apply(("face_tap", 0, 0, "y"), INV), [("click", 206, 47, "left")])
+m.look = type(m.look)()
+expect("B: closes the inventory", m.apply(("face_tap", 1, 0, "b"), INV), [("click", 248, 18, "left")])
 expect("face hold: take it", m.apply(("face_hold", 1, 1, "a"), INV), [("press", 206, 47)])
 m.release()
 expect("R2: next character", m.apply(("r2",), INV), [("click", 306, 42, "left")])
@@ -126,14 +133,44 @@ expect("swap ignored outside the dungeon, and left there", (m.apply(("swap",), I
 import eob3_pad as P
 expect("the spell panel's region: the spells screen", m.screen([P.SPELLS]), "spells")
 m = P.Mapper()
+m.look.spells = lambda: (2, 2, 9, 0)                      # (level 3's tab, two spells on it)
 expect("spells: the frame starts on the first line", m.frame("spells"), P.SPELL_LINES[0])
-expect("spells: D-pad down, a line lower, no key", (m.apply(("dpad", "down"), "spells"), m.frame("spells")), ([], P.SPELL_LINES[1]))
-m.apply(("dpad", "up"), "spells"); m.apply(("dpad", "up"), "spells")
-expect("spells: up from the first line, a level tab", m.frame("spells") in P.SPELL_TABS, True)
+walk = []
+for _ in range(3):
+    m.apply(("dpad", "down"), "spells"); walk.append(m.frame("spells"))
+expect("spells: down the memorised ones, ABORT SPELL, round", walk, [P.SPELL_LINES[1], P.SPELL_ABORT, P.SPELL_LINES[0]])
+expect("spells: right / left, the next / previous level", (m.apply(("dpad", "right"), "spells"), m.apply(("turn_left",), "spells")),
+       ([("click",) + P.centre(P.SPELL_TABS[3]) + ("left",)], [("click",) + P.centre(P.SPELL_TABS[1]) + ("left",)]))
 expect("spells: A clicks the framed target", m.apply(("face_tap", 0, 0, "a"), "spells"), [("click",) + P.centre(m.frame("spells")) + ("left",)])
 expect("spells: B / Back, ABORT SPELL", (m.apply(("face_tap", 1, 0, "b"), "spells"), m.apply(("escape",), "spells")),
        ([("click",) + P.centre(P.SPELL_ABORT) + ("left",)],) * 2)
 expect("spells: the stick doesn't walk", m.apply(("move_forward",), "spells"), [])
+
+# (play test 2) EOB3 asks for a character; the memorise page; flicks that know the floor
+T = "target"
+m = P.Mapper()
+expect("target: the frame on the first box", m.frame(T), P.BOXES3[0])
+m.apply(("dpad", "right"), T); m.apply(("move_backward",), T)
+expect("target: moved to the fourth; A picks the portrait", (m.frame(T), m.apply(("face_tap", 1, 1, "a"), T)),
+       (P.BOXES3[3], [("click",) + P.centre(P.PORTRAITS[3]) + ("left",)]))
+expect("target: B cancels", m.apply(("face_tap", 1, 0, "b"), T), [("key", "escape")])
+m.look.spell_page = lambda: True
+expect("memorise: A adds, X takes away", (m.apply(("face_tap", 1, 1, "a"), MENU), m.apply(("face_tap", 0, 1, "x"), MENU)),
+       ([("move", 10, 199), ("key", "return")], [("move", 26, 199), ("key", "return")]))
+m.look.save_name = lambda: "Level 3 30 Dec 18:12"
+expect("naming a save, nothing typed: a name, Enter", m.apply(("face_tap", 1, 1, "a"), MENU),
+       [("text", "Level 3 30 Dec 18:12"), ("key", "return")])
+m.look.camp_menu = lambda: True
+expect("the camp: B breaks camp", m.apply(("face_tap", 1, 0, "b"), MENU), [("text", "b")])
+fl = lambda way: m.apply(("flick", way), D)[0][1:3]
+m.look.floor = lambda ahead, side: (ahead, side) in ((True, 1), (False, 1))
+expect("flick right: the item ahead there; left: the wall", (fl("right"), fl("left")), (P.centre(P.FAR_RIGHT), P.centre(P.WALL_LEFT)))
+expect("flick down: whichever side has something", fl("down"), P.centre(P.NEAR_RIGHT))
+expect("flick up at a wall: the wall", fl("up"), P.centre(P.WALL))
+m.look.open_ahead = lambda: True
+expect("flick up, nothing there but an item: the item", fl("up"), P.centre(P.FAR_RIGHT))
+m.look.holding = lambda: True
+expect("an item held: left puts it ahead, up throws", (fl("left"), fl("up")), (P.centre(P.FAR_LEFT), P.centre(P.UP_RIGHT)))
 
 # (final review) controllers survive the launcher's pygame.quit (the subsystem re-opened)
 import pygame

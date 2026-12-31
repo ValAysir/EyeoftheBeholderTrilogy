@@ -91,7 +91,11 @@ def at_150(self):
     GOT["attack"] = acts3.attack(self, p[0], 0)
     GOT["recovering"] = party3.party(rt)[0].busy_hands[0]
     GOT["again"] = acts3.attack(self, p[0], 0)
+    S1 = rt.objects.statics(p[1].obj)
+    at = rt.objects.cls("PC").base + party3.INVENTORY + 2 * party3.HAND_SLOTS[1]
+    was, S1[at:at + 2] = bytes(S1[at:at + 2]), b"\xff\xff"          # (his shield put aside)
     GOT["empty hand"] = acts3.attack(self, p[1], 1)
+    S1[at:at + 2] = was
     # a mage spell: Salina's book in her hand, Magic Missile memorised once
     put(rt, "spellbook", 2, 16)
     S, b = statics(rt, 2)

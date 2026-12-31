@@ -115,14 +115,20 @@ def draw(pixels: bytearray, font, sheet, c, party_on: bool, colours: dict) -> No
         row = y * 320
         right = ARROWS_TOP[0] - 1 if y < ARROWS_TOP[1] else (x1 if y < CORNER[1] else CORNER[0] - 1)
         pixels[row + x0:row + right + 1] = bytes((bg,)) * (right - x0 + 1)
-    for lx, ly, text, _key, hl in lines(sheet, c, party_on):
-        colour = colours["hi"] if hl else (colours["dim"] if text.endswith(gambits.S_NONE) else colours["fg"])
+    for lx, ly, text, colour in texts(sheet, c, party_on, colours):
         _text(pixels, font, lx, ly, text, colour)
+
+
+def texts(sheet, c, party_on: bool, colours: dict) -> list:
+    """The page's words: [(x, y, text, colour)]."""
+    out = [(lx, ly, text, colours["hi"] if hl else (colours["dim"] if text.endswith(gambits.S_NONE) else colours["fg"]))
+           for lx, ly, text, _key, hl in lines(sheet, c, party_on)]
     up, down = arrows_shown(sheet, c)
     if up:
-        _text(pixels, font, ARROW_UP[0], ARROW_UP[1], "^", colours["fg"])
+        out.append((ARROW_UP[0], ARROW_UP[1], "^", colours["fg"]))
     if down:
-        _text(pixels, font, ARROW_DOWN[0], ARROW_DOWN[1], "v", colours["fg"])
+        out.append((ARROW_DOWN[0], ARROW_DOWN[1], "v", colours["fg"]))
+    return out
 
 
 def _text(pixels, font, x, y, text, colour) -> None:

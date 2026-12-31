@@ -150,3 +150,41 @@ def use_segacd_faces(res) -> int:
         res.patch(n, _shape_with_rows(table, px, w, min(h, 32)))
         done += 1
     return done
+
+
+# (our fix) EOB2's joined characters, summoned into EOB3 as its portraits 44-49 (in EYE.RES those
+# are EOB1's, Anya to Tod Uphill, whom nobody can choose): portrait -> EOB2's picture's name
+EOB2_NPCS = {44: "npc_portrait1_Insal", 45: "npc_portrait2_Calandra", 46: "npc_portrait3_Shorn",
+             47: "npc_portrait4_San-raal", 48: "npc_portrait5_Tanglor", 49: "npc_portrait6_Amber"}
+
+
+def use_eob2_npcs(res, eob2_dir) -> int:
+    """EOB3's portraits 44-49 replaced in `res` (in memory) by EOB2's joined characters' faces,
+    each pixel the nearest colour the original faces use. Returns how many (0: no EOB2 folder)."""
+    if not eob2_dir:
+        return 0
+    import games
+    import hud
+    from aesop.bitmap import Shapes
+    from aesop.palette import Palette
+    before = games.current().id
+    try:
+        games.select("eob2")
+        from menus import main_menu_background
+        faces = hud.load_hud_graphics(eob2_dir).npc_portraits
+        eob2_pal = main_menu_background(eob2_dir)[1]
+    finally:
+        games.select(before)
+    pal = Palette(res.data(PALETTE))
+    pal8 = [pal.rgb(i) for i in range(256)]
+    allowed = sorted({c for i in range(44) for c in Shapes(res.entry(res.find(f"Portrait {i}")).data).decode(0)})
+    cache: dict = {}
+    done = 0
+    for (num, _name), face in zip(EOB2_NPCS.items(), faces):
+        n = res.find(f"Portrait {num}")
+        table = res.entry(n).data
+        w, h = Shapes(table).size(0)
+        idx = to_indexed((face.width, face.height, [tuple(eob2_pal[c][:3]) for c in face.pixels]), pal8, allowed, cache)
+        res.patch(n, _shape_with_rows(table, b"".join(idx[y * 32:y * 32 + w] for y in range(min(h, 32))), w, min(h, 32)))
+        done += 1
+    return done

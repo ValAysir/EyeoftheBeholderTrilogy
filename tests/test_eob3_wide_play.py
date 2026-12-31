@@ -80,7 +80,7 @@ def centre(r):
 
 
 portrait = wv.to_screen(centre(P.PORTRAITS[0]), W.State3())
-slot = wv.to_screen((188, 47), W.State3(inventory=True))
+slot = wv.to_screen((188, 47), W.State3(inventory=True, side="left"))
 code, h = run("inventory", [(200, ("wclick",) + portrait), (260, ("wclick",) + slot)])
 expect("dungeon: pieces, not whole; the wide canvas", (SEEN[150][0].whole, h.canvas.get_size()), (False, (1280, 800)))
 expect("title: whole frame", SEEN[10][0].whole, True)

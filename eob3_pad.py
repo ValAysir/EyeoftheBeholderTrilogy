@@ -23,12 +23,15 @@ scripts are listening to right now (aesop.events.EventSystem.live_regions).
 
     dungeon    left stick / D-pad walk and turn; L1/R1 sidestep; the party a row at a time
                (X/Y the row's first character's bottom/top hand, A/B the second's: tap a
-               right click - attack, cast -, hold a left click held - take, put); L2 the
-               next row with someone in it; Start the chosen character's inventory; Back
+               right click - attack, cast -, hold a left click held - take, put); L2 / R2
+               the next / previous row with someone in it; Start the chosen character's inventory; Back
                CAMP; the right stick flicked into the view's areas
     inventory  stick / D-pad between the slots, the plate, the arrows and the page corner;
-               a face button tap / hold on the slot; L2 / R2 the previous / next character;
-               L1 / R1 the page; Start or Back closes it
+               X / Y / A: a tap uses a book, symbol, potion, wand or food where it lies and
+               takes or puts anything else, a hold takes or puts; L2 / R2 the previous / next
+               character; L1 / R1 the page; B, Start or Back closes it
+    target     (EOB3 asks which character: a spell, the camp) stick / D-pad the frame, A
+               chooses, B or Back cancels
     menu       (the game's own "a menu or dialog is up": spells, the camp, dialogs, the
                save / restore list, the title - they take keys) stick / D-pad the arrow
                keys, A (or Start) Enter, B or Back Esc; the game highlights the choice
@@ -78,7 +81,7 @@ SPELLS = (0, 120, 116, 175)
 SPELL_TABS = [(1 + 128 * i // 10, 120, 128 * (i + 1) // 10, 127) for i in range(9)]
 SPELL_LINES = [(1, 130 + 6 * i, 115, 135 + 6 * i) for i in range(6)]
 SPELL_ABORT = (1, 167, 79, 174)
-SPELL_TARGETS = SPELL_TABS + SPELL_LINES + [SPELL_ABORT]
+SPELL_SCROLL = [(87, 167, 100, 174), (102, 167, 115, 174)]        # (its up / down arrows: past six spells)
 
 STICK = {"move_forward": "up", "move_backward": "down", "turn_left": "left", "turn_right": "right"}
 # EOB3's keypad layout: the left/right arrows sidestep, Home / PgUp turn
@@ -110,11 +113,54 @@ def neighbour(current, targets, direction):
     return best
 
 
+SPELL_PLUS_X, SPELL_MINUS_X = 10, 26        # the memorise page's [+] and [-] columns
 MENU_KEYS = {"move_forward": "up", "move_backward": "down", "turn_left": "left", "turn_right": "right"}
+
+
+USE_IN_PLACE = ("spellbook", "holy symbol", "potion", "wand", "rations")   # (as gamepad.USE_IN_PLACE)
+
+
+class Look:
+    """What the pad needs to know about the game (the host answers; these: nothing known)."""
+
+    def holding(self) -> bool:
+        """An item on the pointer?"""
+        return False
+
+    def usable(self, rect) -> bool:
+        """The inventory slot holds something a tap uses where it lies (USE_IN_PLACE)?"""
+        return False
+
+    def floor(self, ahead: bool, side: int) -> bool:
+        """An item on the floor: this square or the one ahead, its left (0) / right (1) half?"""
+        return False
+
+    def open_ahead(self) -> bool:
+        """The square ahead can take an item (no wall, door or the like)?"""
+        return False
+
+    def camp_menu(self) -> bool:
+        """The camp's own menu is up (nothing over it)?"""
+        return False
+
+    def save_name(self) -> str | None:
+        """A name for the save being named, when none is typed yet."""
+        return None
+
+    def spell_page(self) -> bool:
+        """The camp's memorise / pray page is up?"""
+        return False
+
+    def spells(self) -> tuple:
+        """(the spell panel's level tab, how many spells it lists from this page on, its tabs,
+        the page)"""
+        return 0, 0, 9, 0
 
 
 class Mapper:
     def __init__(self) -> None:
+        self.look = Look()
+        self.target = 0                # the box framed while EOB3 asks "which character?"
         self.row = 0
         self.chosen = 0
         self.slot = PACK[0]
@@ -143,6 +189,8 @@ class Mapper:
             return self.slot
         if screen == "spells":
             return self.spell
+        if screen == "target":
+            return BOXES3[self.target]
         if screen == "dungeon" and self.swap:
             return BOXES3[self.swap_at]
         if screen == "dungeon" and self.row in rows:
@@ -170,6 +218,8 @@ class Mapper:
         hold someone."""
         if screen != "dungeon":
             self.swap, self.swap_first = False, None       # (swap mode is the dungeon's only)
+        if screen == "target":
+            return self._target(action, list(rows) or [0])
         if screen == "menu":
             return self._menu(action)
         if screen == "inventory":
@@ -205,13 +255,57 @@ class Mapper:
             later = [r for r in rows if r > self.row]
             self.row = later[0] if later else rows[0]
             return []
+        if kind == "r2":                           # (as EOB1/2: the row above, round to the last)
+            before = [r for r in rows if r < self.row]
+            self.row = before[-1] if before else rows[-1]
+            return []
         if kind == "inventory":
             return self._click(PORTRAITS[2 * self.row + self.chosen])
         if kind == "escape":
             return self._click(CAMP)
         if kind == "flick":
-            area = FLICK_AREAS.get(action[1])
+            area = self._flick(action[1])
             return self._click(area) if area else []
+        return []
+
+    def _flick(self, way):
+        """The view's area a flick reaches, as EOB1/2's: what lies on the floor that way, a
+        held item put down there, else the wall ahead."""
+        look = self.look
+        if way in ("left", "right"):
+            side = way == "right"
+            if (look.holding() and look.open_ahead()) or (not look.holding() and look.floor(True, side)):
+                return (FAR_LEFT, FAR_RIGHT)[side]
+        elif way == "down" and not look.holding() and not look.floor(False, 0) and look.floor(False, 1):
+            return NEAR_RIGHT                      # (whichever side has something)
+        elif way == "up":
+            if look.holding() and look.open_ahead():
+                return UP_RIGHT                    # (thrown, from the right side)
+            if not look.holding():
+                for side in (0, 1):
+                    if look.open_ahead() and look.floor(True, side):
+                        return (FAR_LEFT, FAR_RIGHT)[side]
+        elif way in ("up_left", "up_right") and not look.holding() and look.open_ahead():
+            side = way == "up_right"
+            if look.floor(True, side):
+                return (FAR_LEFT, FAR_RIGHT)[side]
+        return FLICK_AREAS.get(way)
+
+    def _target(self, action, rows):
+        """EOB3 asks for a character (a spell's target, the camp's "which mage?"): the frame
+        moves between the boxes, A chooses, B / Back cancels (its own Esc)."""
+        kind = action[0]
+        boxes = [BOXES3[2 * r + c] for r in rows for c in range(2)]
+        if BOXES3[self.target] not in boxes:
+            self.target = 0
+        if kind == "dpad" or kind in STICK:
+            d = action[1] if kind == "dpad" else STICK[kind]
+            self.target = BOXES3.index(neighbour(BOXES3[self.target], boxes, d))
+            return []
+        if (kind == "face_tap" and action[3] == "a") or kind == "inventory":
+            return self._click(PORTRAITS[self.target])
+        if (kind == "face_tap" and action[3] == "b") or kind == "escape":
+            return [("key", "escape")]
         return []
 
     def _swap(self, action, rows):
@@ -246,8 +340,11 @@ class Mapper:
             d = STICK.get(kind) or action[1]
             self.slot = neighbour(self.slot, INVENTORY_TARGETS, d)
             return []
-        if kind == "face_tap":
-            return self._click(self.slot, "right")
+        if kind in ("face_tap", "face_hold") and len(action) > 3 and action[3] == "b":
+            return self._click(HEADER)             # (as EOB1/2: B leaves)
+        if kind == "face_tap":                     # (as EOB1/2: a book, potion... used where it lies;
+            use = self.slot in PACK + BODY and not self.look.holding() and self.look.usable(self.slot)
+            return self._click(self.slot, "right" if use else "left")      # the rest taken / put)
         if kind == "face_hold":
             return self._press(self.slot)
         if kind == "l2":
@@ -261,22 +358,38 @@ class Mapper:
         return []
 
     def _spells(self, action):
+        """As EOB1/2's book: up / down the level's spells and ABORT SPELL, left / right the level."""
         kind = action[0]
-        if kind == "dpad":
-            self.spell = neighbour(self.spell, SPELL_TARGETS, action[1])
-            return []
-        if kind in ("move_forward", "move_backward"):
-            self.spell = neighbour(self.spell, SPELL_TARGETS, STICK[kind])
+        d = action[1] if kind == "dpad" else STICK.get(kind)
+        tab, count, tabs, page = self.look.spells()
+        if d in ("left", "right"):
+            self.spell = SPELL_LINES[0]
+            return self._click(SPELL_TABS[(tab + (1 if d == "right" else -1)) % tabs])
+        if d:
+            stops = SPELL_LINES[:count] + [SPELL_ABORT] + SPELL_SCROLL[0 if page else 1:2 if count > len(SPELL_LINES) else 1]
+            at = stops.index(self.spell) if self.spell in stops else (-1 if d == "down" else 0)
+            self.spell = stops[(at + (1 if d == "down" else -1)) % len(stops)]
             return []
         if (kind == "face_tap" and action[3] == "b") or kind == "escape":
             return self._click(SPELL_ABORT)
         if kind in ("face_tap", "inventory"):
-            return self._click(self.spell)
+            at = self.spell
+            if at in SPELL_SCROLL:
+                self.spell = SPELL_LINES[0]        # (the page turned: its first spell)
+            return self._click(at)
         return []
 
-    @staticmethod
-    def _menu(action):
+    def _menu(self, action):
         kind = action[0]
+        if kind == "inventory" or (kind == "face_tap" and action[3] == "a"):
+            name = self.look.save_name()
+            if name:                               # (as EOB1/2: a save given no name gets one)
+                return [("text", name), ("key", "return")]
+        if self.look.spell_page() and (kind == "inventory" or (kind == "face_tap" and action[3] in "axy")):
+            # (memorise / pray: EOB3 takes a spell away when the pointer is over the [-] column,
+            #  else adds one. As EOB1/2: X takes away, A / Y adds; below the page: no line lit)
+            x = SPELL_MINUS_X if kind == "face_tap" and action[3] == "x" else SPELL_PLUS_X
+            return [("move", x, 199), ("key", "return")]
         if kind in MENU_KEYS:
             return [("key", MENU_KEYS[kind])]
         if kind == "dpad":
@@ -284,5 +397,7 @@ class Mapper:
         if (kind == "face_tap" and action[3] == "a") or kind == "inventory":
             return [("key", "return")]
         if (kind == "face_tap" and action[3] == "b") or kind == "escape":
+            if self.look.camp_menu():
+                return [("text", "b")]             # (Break Camp: EOB3's Esc only goes to Exit Game)
             return [("key", "escape")]
         return []

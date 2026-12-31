@@ -75,8 +75,8 @@ expect("xp", t.player_attrib(1, 41, 4), 600000)
 expect("unsigned word", t.player_attrib(0, 29, 2), 51)
 expect("long sword (type 1) in the right hand", (t.item_attrib(0, 16, 1), t.item_attrib(0, 16, 2),
                                                  t.item_attrib(0, 16, 0)), (1, 3, 0x40))
-expect("plate (24) on the body", t.item_attrib(0, 14, 1), 24)
-expect("rations carried (21)", t.item_attrib(0, 21, 1), 31)
+expect("plate (24) in the pack stays in the pack", (t.item_attrib(0, 3, 1), t.item_attrib(0, 14, 1)), (24, -1))
+expect("rations: their own place in the pack", t.item_attrib(0, 4, 1), 31)
 expect("axe in Carol's hand", t.item_attrib(1, 16, 1), 0)
 expect("empty slot", (t.item_attrib(0, 0, 1), t.item_attrib(0, 0, 0)), (-1, 0))
 expect("unknown type -> no class", ITEM_CLASSES.get(33), None)
@@ -90,6 +90,23 @@ expect("a short file reads zeros", TransferFile(b"\0" * 30).player_attrib(1, 2, 
 if DATA2 and (Path(DATA2) / "EOBDATA0.SAV").is_file():
     real = TransferFile((Path(DATA2) / "EOBDATA0.SAV").read_bytes())
     expect("a real EOB2 save: first name readable", chr(real.player_attrib(0, 2, 1)).isalpha(), True)
+
+# --- (play test 2) everything keeps its place: hands, belt, rings; EOB2's own things stay behind
+rv = bytearray(SIZE)
+data_backup, data = data, rv
+put_char(0, "Mage"); rv[rec(0) + 1] = 1
+for n_, (slot_, type_) in enumerate({0: 5, 1: 29, 2: 30, 15: 35, 17: 24, 18: 43, 19: 21, 20: 44, 21: 32, 22: 5, 24: 15,
+                                     25: 47, 26: 47, 3: 38, 4: 57}.items()):
+    put_item(0, slot_, 30 + n_, type_)
+data = data_backup
+k = TransferFile(bytes(rv))
+expect("a spell book in the off hand stays there", (k.item_attrib(0, 16, 1), k.item_attrib(0, 20, 1)), (5, 29))
+expect("a holy symbol first in the pack", k.item_attrib(0, 0, 1), 30)
+expect("the pack's last place", k.item_attrib(0, 13, 1), 35)
+expect("body, bracers, helmet, neck, boots", [k.item_attrib(0, s_, 1) for s_ in (14, 15, 25, 24, 19)], [24, 43, 21, 44, 32])
+expect("the belt", [k.item_attrib(0, s_, 1) for s_ in (21, 22, 23)], [5, -1, 15])
+expect("magic rings on the fingers", [k.item_attrib(0, s_, 1) for s_ in (17, 18)], [47, 47])
+expect("a key and the Medusa Shield stay behind", [k.item_attrib(0, s_, 1) for s_ in (1, 2)], [-1, -1])
 
 # --- (final review) potions, scrolls, wands come; arrows counted; the second ring; gaps closed
 rv = bytearray(SIZE)

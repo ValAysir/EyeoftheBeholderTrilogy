@@ -39,7 +39,12 @@ import contextlib
 import time
 from pathlib import Path
 
+import eob3_pad
+
 FPS = 30
+CAMP_OBJECTS, MENU_OBJECTS = (2000, 2012), (2000, 2080)      # (where the scripts' camp and menus are made)
+CAMP_SPOTS = [(1, 3), (174, 3), (174, 34), (1, 62), (174, 63), (1, 117), (60, 118), (120, 118), (174, 92), (174, 117),
+              (2, 90), (173, 48)]                            # (of the camp's page: where no line is printed)
 KEYS = {"up": 0x4800, "down": 0x5000, "left": 0x4B00, "right": 0x4D00, "home": 0x4700,
         "page up": 0x4900}
 # (E3-3) in the dungeon these letters move (Thirdeye pumpHost): forward, back, sidestep
@@ -109,8 +114,16 @@ class Host:
         self.gambits_page = False              # (E3-8d) the gambits page open
         self.dungeon_depth = None              # (E3-8d) the scripts' depth in the dungeon's own loop
         self.page_sheet = None                 # (E3-8d) the gambits page's state (gambits3.Sheet3)
+        self.starting_spells = False           # (a party just made or summoned: its first spells, to give)
         self.summon_gambits = None             # (E3-8d) the summoned heroes' EOB2 gambits, to give
         self.save_dir = None
+        from aesop import saves3
+        self.saves3 = saves3.Saves3(self)      # (our addition) quick save, autosave
+        from aesop import thrown3
+        self.thrown = thrown3.Thrown(self)     # (our addition) thrown items come back
+        from aesop import rest3
+        self.rest = rest3.Rest3(self)          # (our addition) Rest Until Healed
+        self.resting = False                   # (a rest: its music, no sound effects)
         self._page_swallow = False
         self._page_open_on = None
         self._gambit_ms = 0
@@ -184,8 +197,54 @@ class Host:
         except Exception as exc:                    # noqa: BLE001 (no audio device: silence)
             print(f"[eob3] no sound ({exc})")
 
+    REST_MUSIC = ("camp",)                          # (music files, as EOB1/2's: music/camp.ogg)
+
+    def rest_begin(self) -> None:
+        """(our addition, as EOB1/2's audio.rest_begin) A rest: no sound effects, and the camp's
+        music - the enhanced graphics' music file (EOB3's own, else EOB1's or EOB2's), else the
+        character creation theme."""
+        self.resting = True
+        self._rest_file = False
+        if not self.mixer_ok:
+            return
+        for v in self.voices:
+            v.stop()
+        if self.music_percent <= 0:
+            return
+        path = self._rest_music()
+        if path is not None:
+            self.stop_music()
+            try:
+                self.pg.mixer.music.load(str(path))
+                self.pg.mixer.music.set_volume(self.music_percent / 100)
+                self.pg.mixer.music.play(-1, fade_ms=600)
+                self._rest_file = True
+                return
+            except Exception as exc:                # noqa: BLE001 (a bad file: the theme)
+                print(f"[eob3] rest music {path}: {exc}")
+        theme = self._resource("CHGEA")
+        if theme is not None:
+            self.play_music(theme, -1)
+
+    def _rest_music(self):
+        if self.hires is None:                      # (music files go with the enhanced graphics)
+            return None
+        import music
+        import paths
+        dirs = [Path(d) for d in paths.hires_dirs(None, "eob3")]
+        dirs += [d.parent / g for g in ("eob1", "eob2") for d in dirs if d.name.lower() == "eob3"]
+        return music.MusicFiles(dirs).find(self.REST_MUSIC)
+
+    def rest_end(self) -> None:
+        self.resting = False
+        if getattr(self, "_rest_file", False):
+            self._rest_file = False
+            self.pg.mixer.music.fadeout(600)
+        else:
+            self.stop_music()
+
     def play_effect(self, clip: bytes, index: int = -1) -> None:
-        if not self.mixer_ok or not clip:
+        if not self.mixer_ok or not clip or self.resting:
             return
         from aesop.sound import to_pcm16, CLIP_RATE
         key = hash(clip)
@@ -343,18 +402,37 @@ class Host:
                                        main_menu_background(eob2)[1], self.scale, eob3_party.eob2_sources(None, eob2))
         if got is False:
             raise Quit()
+        if not got:
+            return None
+        return self.summon_from(got, hud, main_menu_background(eob2)[1])
+
+    def summon_from(self, got: bytes, hud, palette) -> bytes | None:
+        """(our addition) More than four in the save: EOB2's choose-four screen. Returns the
+        save with the four chosen, their gambits kept for the game; None: cancelled."""
+        import eob3_party
+        import transfer
+        from aesop.runtime import Quit
         extras = getattr(got, "extras", None) or {}
-        self.summon_gambits = list(extras.get("gambits") or [])[:4] or None   # (E3-8d) given once in the game
-        return got or None
+        selection = 0x3F
+        if eob3_party.present_count(got) > 4:
+            with self._classic():
+                selection = transfer.choose_four(self.canvas, self.pg.time.Clock(), hud, palette, self.scale,
+                                                 eob3_party.summon_party(got, extras))
+            if selection is False:
+                raise Quit()
+            if not selection:
+                return None
+        data, gambits = eob3_party.keep_only(got, selection, extras)
+        self.summon_gambits = gambits if any(gambits) else None     # (E3-8d) given once in the game
+        return data
 
     def transfer_file(self, name: str) -> bytes | None:
         """The party file the scripts open: CREATE.SAV (made by create_party before the
         relaunch) or TRANSFER.SAV (picked now)."""
-        if name == "CREATE.SAV":
-            return self.created_party
-        if name == "TRANSFER.SAV":
-            return self.pick_eob2_save()
-        return None
+        data = self.created_party if name == "CREATE.SAV" else \
+            self.pick_eob2_save() if name == "TRANSFER.SAV" else None
+        self.starting_spells = bool(data)
+        return data
 
     def _resource(self, name: str) -> bytes | None:
         res = getattr(self.runtime, "res", None)
@@ -554,7 +632,8 @@ class Host:
                 self._left = True
                 self._release_at = self.frames + 2
             elif kind == "key":
-                self._key(action[1])
+                if not (self.saves3.key(action[1]) or self._list_key(action[1])):
+                    self._key(action[1])
             elif kind == "text":                     # (E3-4) typed characters, as given
                 for ch in action[1]:
                     self.runtime.events.key_down(ord(ch))
@@ -579,6 +658,8 @@ class Host:
                     self.display.toggle_fullscreen()
                     continue
                 name = pg.key.name(e.key)
+                if self.saves3.key(name) or self._list_key(name):
+                    continue                           # (our addition: F5, F8; QUICK / AUTO in the list)
                 uni = getattr(e, "unicode", "") or ""
                 if len(uni) == 1 and 32 <= ord(uni) < 127 and self._in_menu():
                     self.runtime.events.key_down(ord(uni))    # (E3-4) typed: case, digits, punctuation
@@ -589,6 +670,11 @@ class Host:
                     self._key(name)
                 elif 0 < e.key < 0x80:
                     self._key(e.key)
+
+    def _list_key(self, name: str) -> bool:
+        """A key for the Restore list's QUICK / AUTO (aesop.saves3)?"""
+        way = {"return": "enter", "enter": "enter", "keypad enter": "enter"}.get(name, name)
+        return way in ("left", "right", "up", "down", "enter") and self.saves3.step(way)
 
     def _in_menu(self) -> bool:
         from aesop.eye import ui_screen
@@ -625,10 +711,14 @@ class Host:
         i = slot - 1                            # (SAVEGAME.DIR's line i names slot i+1)
         raw = bytes(getattr(self.runtime, "slot_names", b"")[i * SLOT_NAME_LEN:(i + 1) * SLOT_NAME_LEN])
         name = raw.split(b"\0", 1)[0].decode("latin-1").rstrip("_ ")
+        from aesop import saves3
+        if slot in saves3.NAMES:                # (our own slots: not in EOB3's list)
+            name = f"{saves3.NAMES[slot]} (level {self._party()[0]})"
         savefiles.note_saved(self.save_base, slot, name)
         if self.save_dir is not None:                   # (E3-8d) the gambits beside the slot
             savefiles.save_gambits(self.save_dir, slot, self.gambit_state)
             savefiles.save_automap(self.save_dir, slot, self.walked.to_json())   # (step 109)
+            savefiles.save_returning(self.save_dir, slot, self.thrown.to_json())
 
     def _restored(self, slot: int) -> None:
         """(E3-8d) A slot's party back: its gambits (none for a new game or an old save)."""
@@ -637,10 +727,35 @@ class Host:
         from aesop import automap3
         self.walked = automap3.Walked()            # (step 109) the slot's walked squares, else none
         self._map_things = (None, 0, {})
+        self.saves3.restored()
+        self.thrown.restore(savefiles.load_returning(self.save_dir, slot)
+                            if slot >= 1 and self.save_dir is not None else {})
         if slot >= 1 and self.save_dir is not None:
             self.walked = automap3.Walked.from_json(savefiles.load_automap(self.save_dir, slot))
             for obj, st in savefiles.load_gambits(self.save_dir, slot).items():
                 self.gambit_state[obj] = {"list": st["list"], "on": st["on"], "rest": 0}
+
+    def before_load(self) -> None:
+        """(our addition) The game being left for a quick save or autosave: nothing of it goes on."""
+        self.stop_music()
+        if self.mixer_ok:
+            for v in self.voices:
+                v.stop()
+        self.resting = self._rest_file = False
+        self.gambit_queue = []
+        self.gambit_target = None
+        self.gambits_page, self.page_sheet, self._page_open_on = False, None, None
+        self.chat = None
+        self.swap_first = None
+        self.names = {}
+        self.summon_gambits, self.starting_spells = None, False
+        self.start_steps = []
+        self._left = self._right = False
+        self._release_at = None
+        self.dungeon_depth = None
+        self._hp_seen = {}
+        self.pad_map.pressed = False
+        self.pad_map.swap, self.pad_map.swap_first = False, None
 
     def plan_start(self, start: str, slot: int | None = None) -> None:
         """Clicks EOB3's own menus get, each once its screen is listening: intro → the
@@ -990,6 +1105,8 @@ class Host:
             self.mouse_pos = (int(pos[0]), int(pos[1]))
             self.runtime.screen.dirty = True
         at = self._logical(pos)
+        if self.saves3.mouse(kind, at, button):        # (our addition: QUICK / AUTO in the Restore list)
+            return
         if at is not None:
             ev.mouse_move(*at)
         if kind == "down" and self.gambit_queue:
@@ -1012,6 +1129,10 @@ class Host:
         ev.mouse_button(self._left, self._right)
 
     def _logical(self, pos):
+        at = self._logical_at(pos)
+        return at if self.hires is None else self.hires.to_theirs(at)
+
+    def _logical_at(self, pos):
         if self.wide is not None:
             return self.wide.to_game(pos, self.wide_state or self._wide_state())
         x, y = pos
@@ -1061,6 +1182,7 @@ class Host:
         import eob3_pad
         self.pad = gamepad.Pad()
         self.pad_map = eob3_pad.Mapper()
+        self.pad_map.look = PadLook(self)
         self.pad_screens: list[str] = []
         self.pad_frame_shown = False
         self._pad_visible = False
@@ -1110,6 +1232,12 @@ class Host:
                 self._pad_do(self.pad_map.release())    # (another action: the hold let go first)
             self._pad_do(self.pad_map.apply(a, screen, self._pad_rows()))
             screen = self._pad_screen()
+        self._rumble_tick(ms)
+        self._free_hands(ms)
+        self._sweep_tick()
+        self.rest.install()
+        self.thrown.tick()
+        self.saves3.tick()
         self._start_tick()
         self._gambit_inputs()
         self._gambits_tick(ms)
@@ -1117,6 +1245,48 @@ class Host:
             self._pad_visible = True
             self.mouse_pos = None                  # (E3-8b) the pointer follows the game's again
             self.runtime.screen.dirty = True
+
+    def _free_hands(self, ms: int) -> None:
+        """(our fix) Once a second: hands an older save holds "recovering" for ever, freed."""
+        self._hands_ms = getattr(self, "_hands_ms", 0) + ms
+        if self._hands_ms < 1000:
+            return
+        self._hands_ms = 0
+        from aesop import acts3, party3
+        if self._party() is None or not party3.free_stuck_hands(self.runtime):
+            return
+        ob = self.runtime.objects
+        ob.statics(0)[ob.cls("kernel").base + 250] |= 0x3F           # (plr_update: every box drawn again)
+        ob.send(0, acts3.msg(self.runtime, "refresh players"), [])
+
+    RUMBLE_CHECK_MS = 100
+
+    def _rumble_tick(self, ms: int) -> None:
+        """(our addition, as EOB1/2's) The controller shakes when a character is hurt, longer
+        when one falls; Preferences' "Rumble" (EOB1/2's) applies."""
+        self._rumble_ms = getattr(self, "_rumble_ms", 0) + ms
+        if self.controllers is None or self._rumble_ms < self.RUMBLE_CHECK_MS:
+            return
+        self._rumble_ms = 0
+        if self._party() is None or self._in_menu():
+            self._hp_seen = {}
+            return
+        if getattr(self, "rumble_on", None) is None:
+            try:
+                import audio
+                self.rumble_on = bool(audio.load_settings().get("rumble", True))
+            except Exception:                  # noqa: BLE001 (no settings: on)
+                self.rumble_on = True
+        if not self.rumble_on or not self._pad_visible:
+            return
+        import game
+        from aesop import party3
+        now = {p.obj: p.hp for p in party3.party(self.runtime)}
+        was, self._hp_seen = getattr(self, "_hp_seen", {}), now
+        hurt = [o for o, hp in now.items() if o in was and hp < was[o]]
+        if hurt:
+            down = any(now[o] <= 0 < was[o] for o in hurt)
+            self.controllers.rumble(*(game.RUMBLE_DOWN if down else game.RUMBLE_HIT))
 
     # ---- (E3-8d) a gambit's inputs ----
     def queue_inputs(self, steps) -> None:
@@ -1195,6 +1365,23 @@ class Host:
         self.page_sheet.show_cursor = self._pad_visible
         font = self.runtime.screen.font(self.runtime.res.find(gambits_page.FONT))
         gambits_page.draw(pixels, font, self.page_sheet, who, gambits.party_on(party), self.page_colours)
+
+    def _page_lines(self) -> list:
+        """The gambits page's lines as text runs, for the stone page (the common font)."""
+        import gambits
+        from aesop import gambits_page
+        from aesop.screen import Run
+        who, party = self._page_who()
+        if who is None:
+            return []
+        num = self.runtime.res.find(gambits_page.FONT)
+        font = self.runtime.screen.font(num)
+        out = []
+        for x, y, text, colour in gambits_page.texts(self.page_sheet, who, gambits.party_on(party), self.page_colours):
+            r = Run(x, y, 8, colour, num, gambits_page.AREA)
+            r.text, r.x1 = text, x + sum(font.width(ord(ch)) for ch in text)
+            out.append(r)
+        return out
 
     def _page_use(self, key) -> None:
         """A page field clicked / chosen."""
@@ -1312,6 +1499,24 @@ class Host:
                 pc.gambits, pc.gambits_on, pc.gambit_rest = st["list"], st["on"], st["rest"]
         return party
 
+    def _give_starting_spells(self) -> None:
+        """(our fix) EOB3's scripts don't read a save's memorised spells, so a new or summoned
+        party had none: a cleric gets Cure Light Wounds and a mage Magic Missile memorised, as
+        in EOB1/2 (party.give_starting_spells)."""
+        from aesop import gambits3, party3
+        from party import CLASS_TYPES
+        numbers = {(s.name.lower(), s.cleric): s.number for s in gambits3.spells(self.runtime)}
+        ob = self.runtime.objects
+        at = ob.cls("PC").base + party3.SPELL_CNT
+        for pc in party3.party(self.runtime)[:4]:
+            S = ob.statics(pc.obj)
+            for cls_type, cleric, name, first in ((2, True, "cure light wounds", 110), (1, False, "magic missile", 10)):
+                n = numbers.get((name, cleric))
+                if n is None or cls_type not in CLASS_TYPES[pc.cls]:
+                    continue
+                if not any(S[at + k] for k in range(first, first + 90) if k != gambits3.TURN_UNDEAD):
+                    S[at + n] = 1
+
     def _gambits_tick(self, ms: int) -> None:
         self._page_tick()
         self._dots_tick(ms)
@@ -1327,6 +1532,9 @@ class Host:
             self.slides = slides3.Slides(self)
             self.slides.install()
             self._slides_on = ob
+        if self.starting_spells and self._party() is not None and not self._in_menu():
+            self.starting_spells = False
+            self._give_starting_spells()
         if self.summon_gambits and self._party() is not None and not self._in_menu():
             from aesop import gambits3, party3
             spell_list = gambits3.spells(self.runtime)
@@ -1359,6 +1567,10 @@ class Host:
                 self.gambit_state[pc.obj]["rest"] = pc.gambit_rest
 
     def _pad_screen(self) -> str:
+        from aesop import acts3
+        if getattr(self.runtime, "objects", None) is not None and self._party() is not None \
+                and acts3.camp_selecting(self.runtime):
+            return "target"                        # ("on which character?", the camp's "which mage?")
         return self.pad_map.screen(self.runtime.events.live_regions(), self._in_menu())
 
     def _pad_rows(self) -> list[int]:
@@ -1372,7 +1584,13 @@ class Host:
         for inp in inputs:
             kind = inp[0]
             if kind == "key":
-                self._key(inp[1])
+                if not self._list_key(inp[1]):
+                    self._key(inp[1])
+            elif kind == "text":
+                for ch in inp[1]:
+                    ev.key_down(ord(ch))
+            elif kind == "move":
+                ev.mouse_move(inp[1], inp[2])
             elif kind == "click":                     # (a click: down now, up two frames on)
                 ev.mouse_move(inp[1], inp[2])
                 right = inp[3] == "right"
@@ -1397,6 +1615,11 @@ class Host:
         rect = self.pad_map.frame(self._pad_screen(), self._pad_rows())
         if rect is None:
             return
+        import eob3_pad
+        if rect in eob3_pad.PACK + eob3_pad.BODY + [eob3_pad.PLATE] and (self._inventory() or (0, 0))[0] == 2:
+            return                                 # (our fix: the character page has no slots)
+        if self.hires is not None:                 # (the stone inventory's slots, a little off EOB3's)
+            rect = self.hires.stone_slot(rect) or rect
         x0, y0, x1, y1 = rect
         if self.wide is not None:                  # (E3-8b) through the pieces: a frame per piece
             st = self.wide_state or self._wide_state()
@@ -1413,6 +1636,82 @@ class Host:
         self.pg.draw.rect(self.canvas, colour, (x0 * s, y0 * s, (x1 - x0 + 1) * s, (y1 - y0 + 1) * s), max(1, s // 2))
         self.pad_frame_shown = True
 
+    def _hand_buttons(self) -> list[tuple]:
+        """(our addition, as EOB1/2's) Which face button uses which hand right now:
+        [(button, the hand's box on EOB3's screen)] for the pad's row, in the dungeon."""
+        if not getattr(self, "_pad_visible", False) or self.gambits_page or self.pad_map.swap \
+                or self._party() is None:
+            return []
+        import eob3_pad
+        screen = self._pad_screen()
+        if screen == "spells":                     # (as EOB1/2's: beside the chosen line)
+            x0, y0, x1, y1 = self.pad_map.spell
+            return [("a", (x1 - 6, y0 - 1, x1, y1))]
+        if screen != "dungeon":
+            return []
+        import gamepad
+        from aesop import party3
+        rows = self._pad_rows()
+        row = self.pad_map.row if self.pad_map.row in rows else rows[0]
+        boxes = {p.box for p in party3.party(self.runtime)}
+        return [(button, eob3_pad.HANDS[2 * (2 * row + col) + hand])
+                for button, (col, hand) in gamepad.FACE_BUTTONS.items() if 2 * row + col in boxes]
+
+    def _button_style(self) -> str:
+        if getattr(self, "button_style", None) is None:
+            try:
+                import audio
+                self.button_style = audio.load_settings().get("buttons", "xbox")
+            except Exception:                  # noqa: BLE001 (no settings: the Xbox letters)
+                self.button_style = "xbox"
+        return self.button_style
+
+    def _button_picture(self, style: str, button: str, size):
+        """The controller's symbol at `size`: the enhanced graphics' picture, else the
+        7 x 7 one EOB1/2 draw (in its own colours - EOB3's palette differs)."""
+        cache = self.__dict__.setdefault("_button_pics", {})
+        key = (style, button, size, self.hires is not None)
+        if key not in cache:
+            pg, pic = self.pg, None
+            if self.hires is not None:
+                path = self.hires.reps.pack.find(f"ui/hud/button_{style}_{button}")
+                if path is not None:
+                    try:
+                        pic = pg.transform.smoothscale(pg.image.load(str(path)).convert_alpha(), size)
+                    except Exception as exc:          # noqa: BLE001 (a bad file: the small one)
+                        print(f"[eob3] button picture {path}: {exc}")
+            if pic is None:
+                import hud
+                pixels, mask = hud.button_pixels(style, button)
+                small = pg.Surface((7, 7), pg.SRCALPHA)
+                for i, on in enumerate(mask):
+                    if on:
+                        small.set_at((i % 7, i // 7), self.BUTTON_RGB.get(pixels[i], (255, 255, 255)))
+                pic = pg.transform.scale(small, size)
+            cache[key] = pic
+        return cache[key]
+
+    # EOB1/2's palette entries the symbols use (hud._BUTTON_COLOURS), as colours
+    BUTTON_RGB = {1: (255, 85, 255), 4: (0, 170, 0), 5: (255, 255, 85), 6: (255, 85, 85), 9: (85, 85, 255),
+                  10: (0, 0, 170), 12: (0, 0, 0), 15: (255, 255, 255)}
+
+    def _draw_hand_buttons(self) -> None:
+        """The symbols in the top right corner of the hands they use."""
+        self.hand_buttons_shown = []
+        style = self._button_style()
+        if style not in ("xbox", "playstation"):
+            return
+        for button, (x0, y0, x1, y1) in self._hand_buttons():
+            spot = (x1 - 6, y0, x1, y0 + 6)
+            if self.wide is not None and self.mode_size == self.wide.size:
+                rects = self.wide.frame_rects(spot, self.wide_state or self._wide_state())
+            else:
+                s = self.scale
+                rects = [(spot[0] * s, spot[1] * s, 7 * s, 7 * s)]
+            for x, y, w, h in rects[:1]:
+                self.canvas.blit(self._button_picture(style, button, (w, h)), (x, y))
+                self.hand_buttons_shown.append(button)
+
     def present(self) -> None:
         pg, scr = self.pg, self.runtime.screen
         surf = self.frame_surface
@@ -1421,15 +1720,18 @@ class Host:
         if self.gambits_page and self.page_sheet is not None:        # (E3-8d) over the character page
             pixels = bytearray(scr.pixels)
             self._page_draw(pixels)
-        surf.get_buffer().write(bytes(pixels))
-        drawn_pointer = self._pointer_shown(scr)          # (step 111) the system's arrow, as EOB1/2's
         if self.hires is not None:
             from aesop import gambits_page as _gp
-            self.hires.begin(scr, hide=_gp.AREA if self.gambits_page and self.page_sheet is not None else None)
+            page = self.gambits_page and self.page_sheet is not None
+            self.hires.ui = self._stone_ui()
+            self.hires.begin(scr, hide=_gp.AREA if page else None, page=self._page_lines if page else None)
+            pixels = self.hires.base(pixels)              # (our fix) redrawn icons: not over the old
+        surf.get_buffer().write(bytes(pixels))
+        drawn_pointer = self._pointer_shown(scr)          # (step 111) the system's arrow, as EOB1/2's
         if self.wide is not None and self.mode_size == self.wide.size:
             self.wide_state = self._wide_state()
             self.wide.compose(self.canvas, surf, self.wide_state, self.messages.lines)
-            if not self.wide_state.whole:                 # (step 106)
+            if not self.wide_state.whole and not self.wide_state.talk:     # (step 106)
                 import widescreen
                 if not self.wide_state.spells:            # (step 109) the map box (the spell panel over it:
                     self._map_draw_wide()                 #  no map, as EOB1/2's book over theirs)
@@ -1440,6 +1742,7 @@ class Host:
                 self._dots_draw(self.wide._dst(widescreen.VIEW))
                 self._chat_draw(self.wide._dst(widescreen.VIEW), 6 * self.wide.k)
             self._draw_pad_frame()
+            self._draw_hand_buttons()
             if drawn_pointer:
                 self._draw_wide_pointer(scr)
         else:
@@ -1458,10 +1761,11 @@ class Host:
             self._slide_draw((0, 0, cw * 176 // 320, ch * 120 // 200))   # (step 107) a slide under it
             self._dots_draw((0, 0, cw * 176 // 320, ch * 120 // 200))
             self._chat_draw((0, 0, cw * 176 // 320, ch * 120 // 200), cw / 320)
+            self._draw_pad_frame()
+            self._draw_hand_buttons()
             if self.hires is not None and self.hires.showing():
                 if drawn_pointer:                            # (the pointer stays on top)
                     self._draw_scaled_pointer(scr)
-            self._draw_pad_frame()
         pg.display.flip()
         self.last_frame = bytearray(scr.pixels)
         self.last_palette = list(scr.palette)
@@ -1493,18 +1797,172 @@ class Host:
             return None
         return h.reps.picture(self.pg, scr.pointer[0], scr.pointer[1], size)
 
+    # ---- the pages of text, in stone (our addition) ----
+    def _stone_ui(self) -> dict:
+        """What aesop.hires puts in stone: the camp's page or a conversation up, the menus' lines
+        (y, the topmost menu first) and choices, the resting hands (how much of the rest is left)."""
+        ob = getattr(self.runtime, "objects", None)
+        if ob is None or self.runtime.res is None:
+            return {}
+        try:
+            camp_on, talk = self._pages_up()
+            menus = []
+            if camp_on or talk:
+                b = ob.cls("menu").base
+                for i in range(MENU_OBJECTS[1], MENU_OBJECTS[0], -1):
+                    if self._class_of(i) == "menu":
+                        S = ob.statics(i)
+                        n = min(16, S[b + 5])
+                        menus.append(([int.from_bytes(S[b + 6 + 2 * k:b + 8 + 2 * k], "little") for k in range(n)],
+                                      S[b]))
+            typed = None                           # (a save being named: (the letters, the cursor's place))
+            if camp_on:
+                i = next((i for i in range(*MENU_OBJECTS) if self._class_of(i) == "input"), None)
+                if i is not None:
+                    S, b = ob.statics(i), ob.cls("input").base
+                    typed = bytes(S[b:b + 64]).split(b"\0", 1)[0].decode("latin-1"), S[b + 65] if S[b + 66] else None
+            from aesop import party3
+            out = [p.box for p in party3.party(self.runtime) if -10 < p.hp <= 0]
+            return {"camp": camp_on, "talk": talk, "menus": menus, "rests": self._resting(), "typed": typed,
+                    "out": out}
+        except (KeyError, IndexError, TypeError, ValueError, AttributeError):
+            return {}                              # (no party or program yet)
+
+    def _class_of(self, i: int):
+        try:
+            return self.runtime.objects.class_of(i)
+        except (KeyError, IndexError, TypeError, ValueError, AttributeError):
+            return None
+
+    def _pages_up(self) -> tuple:
+        """(the camp's page in the view, a conversation: None, "view" or "wide")"""
+        ob = self.runtime.objects
+        if getattr(self, "_pages_on", None) is not ob:
+            from aesop import acts3
+            self._pages_on, self._framed, self._page_at = ob, False, None
+
+            def opened(index, args, proceed):
+                self._framed = False
+                return proceed()
+
+            def framed(index, args, proceed):
+                self._framed = True
+                return proceed()
+            ob.wrap(acts3.msg(self.runtime, "open outtake"), opened)
+            ob.wrap(acts3.msg(self.runtime, "draw outtake frame"), framed)
+        camp = self._camp_statics()
+        if camp is None:
+            return False, None
+        talk = None
+        if camp[0] and camp[1]:                    # (its picture: in EOB3's frame, right across, or none)
+            talk = "view" if self._framed else "wide" if not self._party_drawn() else "none"
+        self._picture = bool(camp[0] and self._framed)
+        scr = self.runtime.screen
+        if getattr(self, "_camp_page", None) is None:
+            num = scr.res.find("Camp display")
+            w, h, px, _mask = scr.shape(num, 0)
+            self._camp_page = [(y * 320 + x, px[y * w + x]) for x, y in CAMP_SPOTS]
+        on = talk is None and sum(scr.pixels[p] == c for p, c in self._camp_page) >= len(CAMP_SPOTS) - 3
+        return on, talk
+
+    def _party_drawn(self) -> bool:
+        """The party's boxes on the screen (a journey's picture lies over them)."""
+        scr = self.runtime.screen
+        if scr.owner is None:
+            return True
+        sid = scr.owner[2 * 320 + 184]
+        return bool(sid) and scr.res.name(scr.stamps[sid][0]) == "Character display"
+
+    def _camp_statics(self):
+        ob = self.runtime.objects
+        for i in range(*CAMP_OBJECTS):
+            if self._class_of(i) == "camp":
+                b = ob.cls("camp").base
+                return ob.statics(i)[b:b + 8]
+        return None
+
+    HEARTBEAT = 6                                  # (EOB3 counts its timers down every so many of our frames)
+    SWEEP_STEPS = 48                               # (as EOB1/2's: renderer.COOLDOWN_STEPS)
+
+    def _to_go(self, kept: dict, key, left: int) -> float:
+        """How much of a rest is to go (1.0 .. 0). EOB3's timers have only a few steps, the last at 0: here
+        the time since the last step is counted too, for a sweep as smooth as EOB1/2's."""
+        full, was, at = kept.get(key, (left, None, self.frames))
+        if was is None or left > was:
+            full = left
+        if left != was:
+            at = self.frames
+        kept[key] = full, left, at
+        part = min(1.0, (self.frames - at) / self.HEARTBEAT)
+        return round((left + 1 - part) / (full + 1) * self.SWEEP_STEPS) / self.SWEEP_STEPS
+
+    def _resting(self) -> dict:
+        """What rests, and how much of it is to go: "hands" (box, hand) used; "books" (box, hand) holding the
+        spell book or holy symbol after a cast; "panel" the open spell panel's (None: it isn't resting)."""
+        from aesop import acts3, party3
+        rt = self.runtime
+        ob, b = rt.objects, rt.objects.cls("PC").base
+        was, kept = self.__dict__.get("_rests", {}), {}
+        out = {"hands": {}, "books": {}, "panel": None}
+        user = None
+        for p in party3.party(rt):
+            S = ob.statics(p.obj)
+            timer = lambda n: int.from_bytes(S[b + party3.HAND_TIMERS + 4 * n:b + party3.HAND_TIMERS + 4 * n + 4],
+                                             "little", signed=True)
+
+            def to_go(n):
+                key = p.obj, n
+                if key in was:
+                    kept[key] = was[key]
+                return self._to_go(kept, key, timer(n))
+            for h in (0, 1):
+                if S[b + party3.H_STAT + h] & 5 == 1 and timer(h) >= 0:
+                    out["hands"][p.box, h] = to_go(h)
+            for kind in (acts3.MAGE, acts3.CLERIC):
+                if not S[b + party3.M_STAT + kind] or timer(3 + kind) < 0:
+                    continue
+                left = to_go(3 + kind)
+                h = acts3.casting_hand(rt, p, kind == acts3.CLERIC)
+                if h is not None:
+                    out["books"][p.box, h] = left
+                if user is None:
+                    user = acts3.panel_user(rt)
+                if user == (p.obj, kind):
+                    out["panel"] = left
+        self._rests = kept
+        return out
+
+    def _sweep_tick(self) -> None:
+        """The darkness on what rests moves: the picture drawn again."""
+        if self.hires is None or not self.hires.showing() or self._party() is None:
+            return
+        now = self._resting()
+        if now != getattr(self, "_swept", None):
+            self._swept = now
+            self.runtime.screen.dirty = True
+
     def _wide_state(self):
         """(E3-8b) What the wide layout shows now: the playfield (the arrows listened to) as
         pieces, else - or with a live region outside them - the whole frame."""
         import widescreen
         import eob3_pad
+        ui = self.hires.ui if self.hires is not None and self.hires.pages_ready() else {}
+        if ui.get("talk"):
+            return widescreen.State3(rows=getattr(self, "_wide_rows", (True, True, False)), talk=ui["talk"])
         live = self.runtime.events.live_regions()
         playfield = any(r in live for r in eob3_pad.ARROWS)
         inventory = eob3_pad.HEADER in live
         if not inventory:                          # (the inventory covers the rows' frame lines)
             rows = self._pad_rows()
             self._wide_rows = tuple(r in rows for r in range(3))
-        return widescreen.State3(rows=getattr(self, "_wide_rows", (True, True, False)), inventory=inventory,
+        if inventory:                              # (our fix: over the character's own side, as EOB1/2's)
+            from aesop import party3
+            who = self._inventory()
+            box = next((p.box for p in party3.party(self.runtime) if who is not None and p.obj == who[1]), None)
+            if box is not None:
+                self._wide_side = "right" if box & 1 else "left"
+        return widescreen.State3(picture=bool(ui) and getattr(self, "_picture", False), rows=getattr(self, "_wide_rows", (True, True, False)), inventory=inventory,
+                                 side=getattr(self, "_wide_side", "right"),
                                  whole=widescreen.whole_frame(live, playfield),
                                  spells=eob3_pad.SPELLS in live)     # (step 109)
 
@@ -1597,6 +2055,93 @@ class Host:
         self.pg.display.quit()
 
 
+class PadLook(eob3_pad.Look):
+    """What the pad's rules ask about the game, read from EOB3's objects."""
+
+    def __init__(self, host) -> None:
+        self.host = host
+
+    def holding(self) -> bool:
+        scr = self.host.runtime.screen
+        return scr.pointer is not None and scr.pointer != (scr.res.find("Icons"), 0)
+
+    def usable(self, rect) -> bool:
+        from aesop import party3
+        rt = self.host.runtime
+        inv = self.host._inventory()
+        if inv is None or inv[1] < 0:
+            return False
+        S, base = rt.objects.statics(inv[1]), rt.objects.cls("PC").base
+        slot = (eob3_pad.PACK + eob3_pad.BODY).index(rect)
+        if slot >= party3.INVENTORY_SLOTS:
+            return False
+        kind = party3.item_kind(rt, party3._w(S, base + party3.INVENTORY + 2 * slot))
+        return any(k in kind for k in eob3_pad.USE_IN_PLACE)
+
+    def _ahead(self):
+        from aesop import automap3, party3
+        level, x, y, facing = party3.party_place(self.host.runtime)
+        dx, dy = automap3.DELTAS[facing & 3]
+        return level, x, y, x + dx, y + dy, facing & 3
+
+    def floor(self, ahead: bool, side: int) -> bool:
+        from aesop import gambits3, party3
+        level, x, y, ax, ay, facing = self._ahead()
+        x, y = (ax, ay) if ahead else (x, y)
+        half = gambits3.lane(facing, side)
+        ob = self.host.runtime.objects
+        for i in range(100, len(ob.list)):
+            if ob.lookup(i) < 0:
+                continue
+            S = ob.statics(i)
+            if len(S) > party3.EREGION and (S[party3.EX], S[party3.EY], S[party3.ELVL]) == (x, y, level) \
+                    and ob.is_a(ob.class_of(i), "items") and (S[party3.EREGION] >= 4 or S[party3.EREGION] in half):
+                return True
+        return False
+
+    def open_ahead(self) -> bool:
+        from aesop import automap3
+        level, _x, _y, ax, ay, _f = self._ahead()
+        grid = automap3.read(self.host.runtime)
+        b = ay * 32 + ax
+        return 0 <= ax < 32 and 0 <= ay < 32 and len(grid) == 1024 and grid[b] == automap3.OPEN \
+            and automap3.things(self.host.runtime, level).get(b) in (None, automap3.ITEM)
+
+    def camp_menu(self) -> bool:
+        from aesop import acts3
+        return self.host._party() is not None and acts3.camp_menu(self.host.runtime)
+
+    def save_name(self) -> str | None:
+        from aesop import acts3
+        place = self.host._party()
+        if place is None or acts3.naming_save(self.host.runtime) != "":
+            return None
+        import datetime
+        d = datetime.datetime.now()
+        return f"Level {place[0]} {d.day} {d:%b %H:%M}"
+
+    def spell_page(self) -> bool:
+        from aesop import acts3
+        return self.host._party() is not None and acts3.spell_page(self.host.runtime)
+
+    def spells(self) -> tuple:
+        from aesop import acts3, party3
+        rt = self.host.runtime
+        mg = acts3.magic_object(rt)
+        if mg is None:
+            return 0, 0, 9, 0
+        M, b = rt.objects.statics(mg), rt.objects.cls("magic").base
+        kind, page = M[b + acts3.M_TYPE], M[b + acts3.M_PAGE]
+        who = M[b + acts3.M_USER]
+        if rt.objects.class_of(who) != "PC" or kind not in (acts3.MAGE, acts3.CLERIC):
+            return 0, 0, 9, 0
+        S, pc = rt.objects.statics(who), rt.objects.cls("PC").base
+        tab = max(0, S[pc + acts3.SP_LVL + kind] - 1)            # (our fix: the level is the character's)
+        first = pc + party3.SPELL_CNT + (110 if kind == acts3.CLERIC else 10) + 10 * tab
+        lines = sum(S[first + k] for k in range(10))             # (as spell_list: a line per casting)
+        return tab, max(0, lines - acts3.M_LINES * page), acts3.TABS[kind], page
+
+
 FILMS = {1: "INTRO.GFF", 2: "LICH.GFF", 3: "DARK.GFF", 4: "FINALE.GFF"}   # (E3-7) CINE.EXE's numbers
 
 
@@ -1651,7 +2196,7 @@ def run(data_dir=None, input_script=None, window=None, fullscreen=None, max_rela
     """max_relaunches: relaunches in a row with no frame shown between (a loop, not a player)."""
     """EOB3's program chain in our window. Returns (exit code, Host)."""
     from aesop.bench import find_res, MISSING
-    from aesop.boot import MODE_INTR, MODE_CHGN, BOOT_MODE_CELL
+    from aesop.boot import MODE_CINE, MODE_INTR, MODE_CHGN, BOOT_MODE_CELL
     from aesop.objects import ObjectSystem
     from aesop.res import ResFile, ResError
     from aesop.runtime import Relaunch, Quit
@@ -1673,6 +2218,14 @@ def run(data_dir=None, input_script=None, window=None, fullscreen=None, max_rela
         eob3_faces.use_segacd_faces(res)                 # (Portraits: Sega CD) the disc's faces, any View
     except Exception as err:                             # noqa: BLE001 (EOB3 keeps its own faces)
         print(f"[faces] Sega CD faces for EOB3: {err}")
+    npc_faces = 0
+    try:                                                 # (our fix) EOB2's joined characters have faces
+        import launcher
+        import settings
+        eob2 = launcher.find_data_dir(settings.data_dir_for(settings.load(), "eob2"), "eob2")
+        npc_faces = eob3_faces.use_eob2_npcs(res, eob2)
+    except Exception as err:                             # noqa: BLE001 (no EOB2 folder: EOB3's 44-49)
+        print(f"[faces] EOB2's characters for EOB3: {err}")
     try:
         save_dir = working_dir(res_path.parent, save_base)       # (E3-3) our copy, never the install's
     except (SaveError, OSError) as err:
@@ -1704,6 +2257,9 @@ def run(data_dir=None, input_script=None, window=None, fullscreen=None, max_rela
         face_dirs = [d for d in [hud.segacd_face_folder()] if d]        # (Portraits: Sega CD) searched first
         h.use_replacements(res, face_dirs + paths.hires_dirs(None, "eob3"), smooth=graphics == "enhanced_smooth",
                            original_view=graphics == "enhanced_ui", faces=hud.FACE_STYLE != "original")
+        if npc_faces and h.hires is not None:
+            h.hires.reps.other_faces = {res.find(f"Portrait {n}"): f"eob2/portraits/npcs/{name}"
+                                        for n, name in eob3_faces.EOB2_NPCS.items()}
     level = start_level
     level = level if isinstance(level, int) and 1 <= level <= 14 else None
     slot = None
@@ -1723,10 +2279,15 @@ def run(data_dir=None, input_script=None, window=None, fullscreen=None, max_rela
             if start == "quick":
                 savefiles.patch_place(save_dir / "ITEMS_01.BIN", level, place[0], place[1], 0)
             savefiles.patch_new_game(save_dir, level, place[0], place[1])   # (a party made at the title)
+    from aesop import saves3
+    live = None                                  # (Continue) our quick save or autosave: straight in
+    if start == "last" and slot in saves3.NAMES:
+        live = slot if savefiles.slot_to_live(save_dir, slot) else None
+        start = "title"                          # (damaged or gone: the title)
     h.plan_start(start, slot)
     h.load_timbres(res_path.parent)                              # (E3-5) the AdLib music's instruments
     h.eye_res = res_path                                         # (E3-6) EOB3's faces on the EOB2 screens
-    mode = MODE_INTR
+    mode = MODE_CINE if live is not None else MODE_INTR
     code = 0
     try:
         in_a_row = 0
@@ -1740,6 +2301,7 @@ def run(data_dir=None, input_script=None, window=None, fullscreen=None, max_rela
             objects = ObjectSystem(res, vm)
             rt.attach(objects, vm)
             rt.mem[BOOT_MODE_CELL] = mode
+            rt.live_slot, live = live, None
             h.bind(rt, vm)
             if god:
                 from aesop import god as god_mode
@@ -1748,6 +2310,11 @@ def run(data_dir=None, input_script=None, window=None, fullscreen=None, max_rela
             try:
                 objects.create_program(0, "start")
                 break                              # start finished: "Abandon the Quest"
+            except saves3.LoadSave as r:             # (our addition) F8, or QUICK / AUTO in the list
+                in_a_row = 0
+                h.before_load()
+                live, mode = r.slot, MODE_CINE
+                h.saves3.note = saves3.MSG_LOADED[r.slot]
             except Relaunch as r:
                 in_a_row = in_a_row + 1 if h.frames == frames_before else 0
                 program = r.program.lower()

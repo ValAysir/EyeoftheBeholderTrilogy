@@ -22,8 +22,7 @@ EYE.RES's `xfer` object (class 1380) builds the party - four PC objects and thei
 from one file in Eye of the Beholder II's save layout (46,891 bytes): the original
 CHGEN.EXE's CHARGEN\\CREATE.SAV ("Gather a New Party") or an EOB2 save CHARCOPY.EXE put
 in place as TRANSFER.SAV ("Summon the Heroes of Darkmoon"). There's no source for those
-functions; the offsets, the EOB item type -> EOB3 item class table and where each item
-goes on the body are Thirdeye's (apps/thirdeye/savegame/transfer.cpp, GPLv3), whose
+functions; the offsets and the EOB item type -> EOB3 item class table are Thirdeye's (apps/thirdeye/savegame/transfer.cpp, GPLv3), whose
 reverse engineering they are.
 
   player_attrib(pc, attr, size): `size` bytes at 20 + pc * 345 + attr (attr 2 is the name)
@@ -57,17 +56,12 @@ ITEM_CLASSES = {
     32: 1348, 41: 1349, 42: 1350, 43: 1351, 44: 1352, 45: 1353, 50: 1354, 59: 1355, 60: 1356,
 }
 
-# Thirdeye's categoryForClass -> the EOB3 body slots tried, in order (rebuildPlacement)
-_WEAPON = (1323, 1324, 1325, 1326, 1328, 1329, 1330, 1331, 1332, 1354, 1356, 1327, 1333)
-_PLACES = {
-    **{c: (16, 20) for c in _WEAPON},
-    1353: (16,),                                     # two-handed: blocks the other hand too
-    **{c: (14,) for c in (1337, 1338, 1340, 1341, 1342, 1349)},
-    1339: (25,), 1343: (20, 16), 1348: (19,), 1350: (17, 18), 1351: (15,),
-    1352: (24,), 1355: (24,),
-}
-_CARRIED = (21, 22, 23)
-_BLOCKED = 99               # a slot held by a two-handed weapon's other hand (no inventory slot)
+# (our fix) Every item keeps its place: EOB's inventory slot -> EOB3's body slot (16 and 20 the
+# hands, 0-13 the pack, 21-23 the belt, 17-18 the rings). Thirdeye's rebuildPlacement sorts them
+# by kind instead: a spell book or holy symbol in hand went to the belt, a spare dagger took the
+# hand, and with the pack and belt full the last things were dropped.
+PLACE_OF = {0: 16, 1: 20, **{i: i - 2 for i in range(2, 16)}, 17: 14, 18: 15, 19: 25, 20: 24, 21: 19,
+            22: 21, 23: 22, 24: 23, 25: 17, 26: 18}
 
 
 class TransferFile:
@@ -101,27 +95,13 @@ class TransferFile:
         return self.data[r:r + ITEM_SIZE] if r + ITEM_SIZE <= len(self.data) else None
 
     def _placement(self, pc: int) -> list[int]:
-        """EOB3 body slot -> the character's inventory slot (-1 none; _BLOCKED: the
-        other hand of a two-handed weapon) - Thirdeye's rebuildPlacement."""
+        """EOB3 body slot -> the character's inventory slot (-1 none). Only items xfer's
+        scripts can make: EOB2's own (keys, gems, the Medusa Shield...) stay behind."""
         at = [-1] * INV_SLOTS
-        if not self.data:
-            return at
-        for inv in range(EOB_SLOTS):
-            if inv == QUIVER:
-                continue
+        for inv, slot in PLACE_OF.items():
             rec = self._item_record(self._item_id(pc, inv))
-            if rec is None:
-                continue
-            cls = ITEM_CLASSES.get(rec[4])
-            if cls is None and rec[4] not in CARRIED_TYPES:
-                continue
-            target = next((s for s in _PLACES.get(cls, _CARRIED) if at[s] < 0), -1)
-            if cls == 1353 and target == 16:
-                at[20] = _BLOCKED
-            if target < 0:
-                target = next((s for s in range(14) if at[s] < 0), -1)
-            if target >= 0:
-                at[target] = inv
+            if rec is not None and (rec[4] in ITEM_CLASSES or rec[4] in CARRIED_TYPES):
+                at[slot] = inv
         return at
 
     def arrow_count(self, pc: int) -> int:
@@ -146,7 +126,7 @@ class TransferFile:
         if not 0 <= pc < 4 or not 0 <= slot < INV_SLOTS:
             return none
         inv = self._places[pc][slot]
-        if inv < 0 or inv == _BLOCKED:
+        if inv < 0:
             return none
         rec = self._item_record(self._item_id(pc, inv))
         if rec is None:

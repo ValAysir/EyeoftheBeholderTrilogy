@@ -101,7 +101,9 @@ class WideView:
         """A game rectangle (x0, y0, x1, y1 inclusive) -> window rectangles, one per piece."""
         k = self.k
         return [(round(x * k), round(y * k), max(1, round(w * k)), max(1, round(h * k)))
-                for x, y, w, h in self.W.to_screen_parts(rect, self.W.pieces3(st, self.crop), self.crop)]
+                for x, y, w, h in self.W.to_screen_parts(
+                    rect, [p for p in self.W.pieces3(st, self.crop) if p.clicks], self.crop)]   # (our fix: not on
+        #                                    the party boxes kept beside the inventory, which lies over them)
 
     # -- pictures --
     def _find(self, key: str, exts):
@@ -162,7 +164,7 @@ class WideView:
         pic = self._scaled(frame, p.src, dst)
         if self.hires is not None:         # (E3-8c) the replacements in this piece
             self.hires.draw(pic, p.src, (0, 0) + pic.get_size())
-        if p.name.startswith("box"):
+        if p.name.startswith("box") or p.name in ("arrows", "camp"):
             self._cached[p.name] = pic
         canvas.blit(pic, dst[:2])
 
@@ -185,6 +187,8 @@ class WideView:
             canvas.fill(BACKGROUND)
         src = frame.convert(canvas) if frame.get_bitsize() == 8 else frame
         pcs = W.pieces3(st, self.crop)
+        if getattr(st, "talk", None):
+            canvas.fill((0, 0, 0), self._dst(W.VIEW))
         for p in pcs:
             if p.layer == "under":
                 self._piece(canvas, src, p)
@@ -194,7 +198,8 @@ class WideView:
                 canvas.blit(pic, self._dst(W.VIEW_FRAME)[:2])
             self._box(canvas, "message_box", W.MESSAGE_BOX)
             self._box(canvas, "map_box", W.MAP_BOX)
-            self._messages(canvas, lines)
+            if not getattr(st, "talk", None):            # (the words' box lies over part of them)
+                self._messages(canvas, lines)
         for p in pcs:
             if p.layer == "over":
                 self._piece(canvas, src, p)
