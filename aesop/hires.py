@@ -421,6 +421,7 @@ class Composer:
         self._shades: list = []                    # ((x, y, w, h), how much of it is still dark)
         self._over: list = []                      # (as _shades, but over the lines: a resting book)
         self._real_owner = None
+        self._fonts: dict = {}                     # font resource -> EOB3's own font (_without_lines)
 
     KEEP_HIDDEN = 16                             # (stamps past this: the hidden ones dropped each frame)
 
@@ -470,6 +471,9 @@ class Composer:
         if ui.get("journal") and self.pages_ready():
             self._journal(ui["journal"])
             return
+        if ui.get("title"):                                    # (the title's menu: a line on its own middle)
+            for r in self._runs:
+                self._style[id(r)] = (tuple(self._palette[r.fg])[:3], (r.x0 + r.x1) / 2, r.x1 - r.x0, False)
         if not (ui.get("camp") or ui.get("talk")) or not self.pages_ready():
             return
         areas = []
@@ -523,6 +527,19 @@ class Composer:
         the chosen one red."""
         at, sel = menu or ([], -1)
         first = min(at) if at else 1000
+        ours = bool(at) and at == ui.get("lines")               # (the camp's menu: aesop.camp3)
+        buttons = ui.get("slots") or []                         # (the Restore list's last line: aesop.saves3)
+        if buttons:
+            last = [r for r in runs if r.y >= buttons[0][1][1] and not r.text.strip().isdigit()]
+            font = next((r.font for r in last), None)
+            self._hide(last)
+            runs = [r for r in runs if r not in last]
+            for words, (x0, y0, x1, y1), lit in buttons:
+                lit = sel == len(at) - 1 if lit is None else lit
+                self._panels.append(BUTTON_ART + ((x0, y0 - 1, x1 - x0, y1 - y0 + 1), 255))
+                if font is not None:
+                    self._words.append((words, (x0 + x1) / 2, y0 + 1, 6, 1.0, CHOSEN if lit else PLAIN, True,
+                                        x1 - x0 - 4, font))
         for y, x0, x1, words, rs in self._rows([r for r in runs if r.y < first - 1]):
             self._hide(rs)
             mid = abs((x0 + x1) / 2 - 88) <= 8
@@ -555,8 +572,9 @@ class Composer:
                 continue
             self._hide(line)
             after = next((o for o in order if o > v), 200)
-            wide = 148 if tall >= 8 else 76
-            self._panels.append(BUTTON_ART + ((88 - wide // 2, v - 1, wide, min(after - v, tall + 1)), 255))
+            wide = 148 if tall >= 8 else 126 if ours else 76
+            box = (v - 2, min(after - v - 1, tall + 4)) if ours else (v - 1, min(after - v, tall + 1))
+            self._panels.append(BUTTON_ART + ((88 - wide // 2, box[0], wide, box[1]), 255))
             self._words.append((words, 88, v, tall, 1.0, colour, True, wide - 4, line[0].font))
         for r in runs:                                          # (the slots' numbers, anything else)
             self._style.setdefault(id(r), (PLAIN, None, 0, False))
@@ -942,6 +960,8 @@ class Composer:
 
     def base(self, pixels):
         """The frame to put on the canvas: `pixels` without the icons drawn over by a redraw."""
+        if self.ui.get("title") and self._runs:
+            pixels = self._without_lines(pixels)
         if not self._icons:
             return pixels
         out = bytearray(pixels)
@@ -949,6 +969,28 @@ class Composer:
             for p in at:
                 if self._real_owner[p] == sid:
                     out[p] = self._under[p]
+        return out
+
+    def _without_lines(self, pixels):
+        """The title's picture has its menu's lines painted in, and EOB3 prints the same letters over
+        them; ours are other letters, so the painted ones go: each dot from the picture round it."""
+        from aesop.font import Font
+        out = bytearray(pixels)
+        gone = set()
+        for r in self._runs:
+            if r.font not in self._fonts:
+                self._fonts[r.font] = Font(self.reps.res.entry(r.font).data)
+            font, x = self._fonts[r.font], r.x0
+            for ch in r.text:
+                w, h, dots = font.glyph(ord(ch)) or (0, 0, b"")
+                gone.update((r.y + k // w) * W + x + k % w for k in range(w * h) if dots[k])
+                x += w
+        near = [dy * W + dx for d in range(1, 7) for dy in range(-d, d + 1) for dx in range(-d, d + 1)
+                if max(abs(dx), abs(dy)) == d]
+        for p in gone:
+            at = next((p + n for n in near if 0 <= p + n < len(out) and p + n not in gone), None)
+            if at is not None:
+                out[p] = pixels[at]
         return out
 
     def _draw_icon(self, target, sid, stamp, src, dst, k) -> None:

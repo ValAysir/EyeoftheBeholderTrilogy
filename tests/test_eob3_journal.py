@@ -108,7 +108,7 @@ def play(script, hooks, fresh=True, **k):
 def look(name):
     def fn(h):
         j = h.journal
-        S = h.rest._menu()[1]
+        S = h.camp.menu()[1]
         SEEN[name] = {"open": j.open, "tab": j.tab, "top": j.top, "screen": h._pad_screen(), "side": list(j.data.side_found),
                       "quests": {q.key: (d, [(o.key, od) for o, od in objs]) for q, d, objs in j.data.quests([])},
                       "events": set(j.data.events), "said": list(h.messages.lines),
@@ -131,21 +131,21 @@ def key(at, *names):
     return [(at + 6 * i, ("key", n)) for i, n in enumerate(names)]
 
 
-CAMP, DOWN3 = key(110, "c"), key(140, "down", "down", "down")
+CAMP, DOWN5 = key(110, "c"), key(130, "down", "down", "down", "down", "down")
 # --- the menu and the page, by key ---
-s = play(CAMP + DOWN3 + key(170, "return") + key(200, "right") + key(220, "right") + key(240, "escape")
-         + key(260, "down", "down", "return") + [(330, ("close",))],
+s = play(CAMP + DOWN5 + key(170, "return") + key(200, "right") + key(220, "right") + key(240, "escape")
+         + key(260, "down", "down", "down", "return") + [(330, ("close",))],
          {100: calm, 162: look("menu"), 190: look("page"), 210: look("side"), 230: look("log"), 250: look("shut"),
           310: look("out")})
-expect("the camp's menu: thirteen lines, the journal after Scribe Scroll", (s["menu"]["menu"], "Journal" in s["menu"]["words"]),
-       ((13, 5), True))
+expect("the camp's menu: nine lines, the journal after Scribe Scroll", (s["menu"]["menu"], "Journal" in s["menu"]["words"]),
+       ((9, 5), True))
 expect("Enter: the page, on the quests", (s["page"]["open"], s["page"]["tab"], "The Harper's Summons" in s["page"]["words"],
                                           "Rest" in s["page"]["words"]), (True, 0, True, False))
 expect("right: the side quests, the log", (s["side"]["tab"], s["log"]["tab"], any("Restoring" in w for w in s["log"]["words"])),
        (1, 2, True))
 expect("Escape: the camp's menu again, on the journal's line", (s["shut"]["open"], s["shut"]["menu"], s["shut"]["screen"]),
-       (False, (13, 5), "menu"))
-expect("two lines further down, Break Camp still breaks it", s["out"]["screen"], "dungeon")
+       (False, (9, 5), "menu"))
+expect("three lines further down, Break Camp still breaks it", s["out"]["screen"], "dungeon")
 
 
 # --- the mouse and the controller ---
@@ -161,10 +161,10 @@ def pad(at, name):
     return [(at, ("pad", "button", name)), (at + 4, ("pad", "button_up", name))]
 
 
-s = play(CAMP + DOWN3 + key(170, "return") + [(300, ("close",))],
+s = play(CAMP + DOWN5 + key(170, "return") + [(300, ("close",))],
          {100: calm, 190: click(journal3.TABS[1][1]), 210: look("tab"), 220: click(journal3.EXIT[1]), 240: look("exit")})
 expect("a click on a tab, and on Exit", (s["tab"]["tab"], s["exit"]["open"], s["exit"]["screen"]), (1, False, "menu"))
-s = play(CAMP + pad(130, "dpad_down") + pad(140, "dpad_down") + pad(150, "dpad_down") + pad(165, "a") + pad(190, "dpad_right")
+s = play(CAMP + [e for i in range(5) for e in pad(120 + 8 * i, "dpad_down")] + pad(165, "a") + pad(190, "dpad_right")
          + pad(220, "b") + [(300, ("close",))],
          {100: calm, 185: look("page"), 210: look("tab"), 250: look("shut")})
 expect("the controller: A opens, right turns, B shuts the page only",
@@ -222,13 +222,14 @@ expect("an old save at the temple: the story so far", (q["summons"][0], q["scrol
        (True, True, [("find", True), ("statue", True), ("light", True), ("beacons", False)]))
 expect("... the levels left behind read too", ({"sorrows", "tabitha"} <= s["late"]["events"], "drawers" in s["late"]["side"]),
        (True, True))
-expect("... nothing announced", [m for m in s["late"]["said"] if "journal" in m], [])
+expect("... nothing announced", [m for m in s["late"]["said"] if "journal" in m],
+       ["New entry in the journal: The Harper's Summons."])        # (the new game's own, before it)
 expect("kept beside the save", savefiles.journal_path(next(BASE.rglob("ITEMS_05.BIN")).parent, 5).is_file(), True)
 s = play([(300, ("close",))], {200: look("again")}, fresh=False, start="last")
 expect("... and there when it's loaded", ("sorrows" in s["again"]["events"], "drawers" in s["again"]["side"]), (True, True))
 
 # --- EOB3's own look ---
-s = play(CAMP + DOWN3 + key(170, "return") + [(230, ("close",))],
+s = play(CAMP + DOWN5 + key(170, "return") + [(230, ("close",))],
          {100: calm, 160: lambda h: SEEN.__setitem__("menu", h.canvas.copy()),
           200: lambda h: SEEN.__setitem__("page", (h.journal.open, h.canvas.copy()))}, graphics="original", layout="original")
 a, b = s["menu"], s["page"][1]

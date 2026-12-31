@@ -131,12 +131,12 @@ def scroll(h):
 CAMP = (110, ("key", "c"))
 s = play([CAMP, (180, ("close",))], {160: look("camp")})["camp"]
 expect("the camp: its lines, one of them red, on a panel with a button each", (
-    [w for w in s["words"] if w in ("Rest", "Rest Until Healed", "Save Game", "Exit Game")], len(s["red"]), s["panels"] >= 12,
-    s["talk"]), (["Rest", "Rest Until Healed", "Save Game", "Exit Game"], 1, True, None))
+    [w for w in s["words"] if w in ("Rest", "Rest Until Healed", "Game Options", "Break Camp")], len(s["red"]), s["panels"] >= 10,
+    s["talk"]), (["Rest", "Rest Until Healed", "Game Options", "Break Camp"], 1, True, None))
 s = play([CAMP, (180, ("close",))], {160: look("camp")}, graphics="original")
 expect("the original graphics: nothing of it", s["camp"], None)
 s = play([CAMP, (180, ("close",))], {160: look("camp")}, layout="original")["camp"]
-expect("the original layout, enhanced: the same buttons", (len(s["red"]), s["panels"] >= 12), (1, True))
+expect("the original layout, enhanced: the same buttons", (len(s["red"]), s["panels"] >= 10), (1, True))
 
 s = play([CAMP, (140, ("text", "s")), (170, ("key", "return")), (300, ("close",))], {t: look(t) for t in range(190, 290, 4)})
 seen = [v for v in s.values() if isinstance(v, dict) and v.get("typed")]

@@ -37,7 +37,7 @@ if not DATA3 or not (Path(DATA3) / "SAVEGAME").is_dir():
     print("skip: EOB3_DATA (with SAVEGAME) needed")
     sys.exit(0)
 
-from aesop import acts3, host, party3, rest3
+from aesop import acts3, camp3, host, party3, rest3
 
 MAGIC, CURE = 13, 112                                    # (places in the spell lists: Magic Missile, Cure Light Wounds)
 MAGE, CLERIC = 34, 35
@@ -91,8 +91,8 @@ def state(h):
 
 def keep(name):
     def fn(h):
-        _m, S = h.rest._menu()
-        SEEN[name] = state(h) | {"menu": None if S is None else (S[rest3.NCHOICES], S[rest3.SELECT]),
+        _m, S = h.camp.menu()
+        SEEN[name] = state(h) | {"menu": None if S is None else (S[camp3.NCHOICES], S[camp3.SELECT]),
                                  "resting": h.resting, "screen": h._pad_screen(),
                                  "said": [s for s in h.messages.lines[-2:]]}
     return fn
@@ -109,20 +109,20 @@ def play(script, hooks, **k):
     return SEEN
 
 
-UP, GO = ("key", "up"), ("key", "return")                # (the camp opens on its third line)
-s = play([(140, UP), (160, GO), (700, ("close",))],
+DOWN, GO = ("key", "down"), ("key", "return")            # (the camp opens on its first line)
+s = play([(140, DOWN), (160, GO), (700, ("close",))],
          {100: lambda h: party(h, ready=3), 150: keep("menu"), 690: keep("end")})
-expect("the camp's menu: ours the second of thirteen (the journal is the other)", s["menu"]["menu"], (13, 1))
+expect("the camp's menu: Rest Until Healed the second of nine", s["menu"]["menu"], (9, 1))
 expect("Rest Until Healed: all healed, the spells back, nothing asked, the menu on it again",
        (s["end"]["hurt"], s["end"]["spells"], s["asked"], s["end"]["menu"], s["end"]["resting"]),
-       (0, (2, 3), [], (13, 1), False))
+       (0, (2, 3), [], (9, 1), False))
 expect("... seen to pass", s.get("rested", 0) > 10, True)
 
-s = play([(135, UP), (140, UP), (160, GO), (700, ("close",))], {100: lambda h: party(h, ready=3), 690: keep("end")})
+s = play([(160, GO), (700, ("close",))], {100: lambda h: party(h, ready=3), 690: keep("end")})
 expect("Rest: the spells only", (s["end"]["hurt"], s["end"]["spells"], s["asked"], s["end"]["menu"]),
-       (4, (2, 3), [], (13, 0)))
+       (4, (2, 3), [], (9, 0)))
 
-s = play([(135, UP), (140, UP), (160, GO), (300, ("close",))], {100: lambda h: party(h, study=False), 290: keep("end")})
+s = play([(160, GO), (300, ("close",))], {100: lambda h: party(h, study=False), 290: keep("end")})
 expect("... with none to learn: said so, and no rest", (s["end"]["said"][-1], s.get("rested", 0), s["end"]["screen"]),
        (rest3.S_NO_SPELLS, 0, "menu"))
 
@@ -130,24 +130,24 @@ def pad(at, name):
     return [(at, ("pad", "button", name)), (at + 4, ("pad", "button_up", name))]
 
 
-s = play(pad(140, "dpad_up") + pad(160, "a") + [(700, ("close",))], {100: lambda h: party(h, ready=3), 690: keep("end")})
-expect("the pad: up once, A", (s["end"]["hurt"], s["end"]["spells"], s["end"]["menu"]), (0, (2, 3), (13, 1)))
+s = play(pad(140, "dpad_down") + pad(160, "a") + [(700, ("close",))], {100: lambda h: party(h, ready=3), 690: keep("end")})
+expect("the pad: down once, A", (s["end"]["hurt"], s["end"]["spells"], s["end"]["menu"]), (0, (2, 3), (9, 1)))
 
-s = play([(140, UP), (160, GO), (190, ("key", "space")), (400, ("close",))],
+s = play([(140, DOWN), (160, GO), (190, ("key", "space")), (400, ("close",))],
          {100: lambda h: party(h), 185: keep("mid"), 390: keep("end")})
 expect("a key ends it", (s["mid"]["resting"], s["end"]["resting"], s["end"]["hurt"] > 0, s["end"]["menu"]),
-       (True, False, True, (13, 1)))
+       (True, False, True, (9, 1)))
 
-s = play([(140, UP), (160, GO), (400, ("close",))], {100: lambda h: party(h, chased=True), 390: keep("end")})
+s = play([(140, DOWN), (160, GO), (400, ("close",))], {100: lambda h: party(h, chased=True), 390: keep("end")})
 expect("monsters about: EOB3's refusal", (s["end"]["hurt"], s["end"]["resting"]), (4, False))
 
-for letter, line in (("p", 2), ("m", 3), ("d", 6), ("b", None)):
+for letter, line in (("p", 2), ("m", 3), ("d", 2), ("b", None)):
     off = [(170, ("key", "escape"))] if letter in "pm" else []           # (the character asked for, cancelled)
     s = play([(140, ("text", letter))] + off + [(200, ("close",))], {100: lambda h: party(h), 195: keep("end")})
     expect(f"the letter {letter}: its own line", s["end"]["menu"] and s["end"]["menu"][1], line)
 
 
-s = play([(140, UP), (160, GO), (700, ("close",))], {100: lambda h: party(h, ready=3), 690: keep("end")},
+s = play([(140, DOWN), (160, GO), (700, ("close",))], {100: lambda h: party(h, ready=3), 690: keep("end")},
          layout="original", graphics="original")
 expect("the original layout: the same", (s["end"]["hurt"], s["end"]["spells"]), (0, (2, 3)))
 print(f"{fails} failure(s)")

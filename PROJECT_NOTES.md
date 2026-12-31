@@ -2935,3 +2935,23 @@ Only the enhanced looks: the original graphics are as they were.
 - slides3 puts its own draw_bitmap over the screen's: a new argument has to go in both.
 - The map asks each thing EOB3's own question ("report" 3000, impedance): graves and rubble are open, a cut tree or
   an opened wall too. An item just picked up (W:place 0xFFFE) no longer leaves its square light blue.
+
+### EOB3's camp in pages, the load list, the title (2026-12-31, the user's play test; aesop/camp3; tests/test_eob3_camp_pages)
+
+- The camp's menu as EOB1/2's: Camp / Preferences / Game Options, in the small font (6x8) with a heading. aesop.camp3
+  has the menu now, rest3 only the rest. EOB3's one "menu" object is used: our lines in its statics while it shows,
+  theirs put back (with their line number) whenever the scripts act on it. Its letters still work from any page.
+  Esc: a page back, else Break Camp (EOB3's own went to its last line).
+- Preferences: numbers (EOB3's bar_graphs), tunes, music volume (Enter louder, round to 0; left / right; right-click
+  softer), sounds, rumble, buttons, movement, god mode. In settings.json, but god mode (this run) and the numbers
+  (EOB3's save). "tunes" / "effects" are new keys, EOB3 only. A save with EOB3's own "Turn Sounds Off" reads both OFF;
+  turning one on lifts it. No combat log line: EOB3 has none yet.
+- EOB3 starts a hand's rest again each time it ends while the camp is up (PC "heartbeat"), so the sweep went round
+  for ever. Hand and magic timers now stand still behind the menu (not in a rest).
+- _pad_screen said "inventory" for a camp opened over the inventory: gambits acted behind the menu, and the
+  controller had the wrong screen. It's "menu" whenever the camp is active.
+- The load list: QUICK, CANCEL, AUTO as three buttons (Saves3.buttons -> Composer._camp_page).
+- The map: an item keeps its last x, y when somebody takes it (thrown weapons coming back): automap3.taken.
+- The title's picture has the menu's lines PAINTED IN, and EOB3 prints the same letters over them. With the common
+  fonts the painted ones are taken out first (Composer._without_lines: EOB3's own glyphs, filled from round them).
+- The journal always opens on Quests (it kept the last tab); a new game tells of its first quest.

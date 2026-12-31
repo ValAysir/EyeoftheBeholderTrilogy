@@ -28,7 +28,7 @@ import journal as J
 from games.eob3 import journal_data as D
 
 AREA = (0, 0, 176, 120)                          # the camp's page
-TITLE, S_JOURNAL = 0x7E02, "Journal"             # (the camp menu's line: a string number of ours)
+S_JOURNAL = "Journal"
 TABS = (("Quests", (6, 13, 50, 9)), ("Side Quests", (59, 13, 74, 9)), ("Log", (136, 13, 34, 9)))
 QUESTS, SIDE, LOG = 0, 1, 2
 EXIT = ("Exit", (58, 110, 60, 8))
@@ -94,8 +94,12 @@ class Journal3:
         except (KeyError, IndexError, TypeError, ValueError):
             return                                 # (no game there yet)
         if h._pad_screen() == "dungeon" or self.data.seen is None:
+            fresh = self.data.seen is None and [q.key for q, _d, _o in self.data.quests([])] == [D.MAIN_QUESTS[0].key] \
+                and self.data.events == {"level:3"}
             for line in self.data.update([]):
                 h._log(line)
+            if fresh:                              # (a new game: the first quest told of too)
+                h._log(J.MSG_NEW_ENTRY.format(D.MAIN_QUESTS[0].title))
 
     def observe(self) -> None:
         from aesop import party3
@@ -156,7 +160,7 @@ class Journal3:
     # ---- the page ----
     def show(self) -> None:
         self.observe()
-        self.open, self.top, self._wrapped = True, 0, None
+        self.open, self.tab, self.top, self._wrapped = True, QUESTS, 0, None
         self.data.update([])
         self.host.runtime.screen.dirty = True
 

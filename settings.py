@@ -38,6 +38,8 @@ DEFAULTS = {
     "portraits": "enhanced",   # (our addition) enhanced (redrawn faces) / segacd (the disc's: segacd.py) / original (the PC's)
     "music": "enhanced",       # (our addition, EOB1) enhanced (the music files) / segacd (the disc's: segacd.py)
     "music_volume": 100,       # percent (our addition: Preferences > Music volume)
+    "tunes": True,             # (EOB3's camp > Preferences) its music, its sound effects
+    "effects": True,
     "start_level": "start",    # (testing) "start": the game's own start; or a level to start on
                                # (was "level", 1 - EOB1's start - which EOB2 read as its barracks)
     "god": False,              # (testing)

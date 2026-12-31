@@ -57,6 +57,12 @@ def read(rt) -> bytes:
     return b""
 
 
+def taken(ob, i: int) -> bool:
+    """Somebody has the item (its x, y may still be the square it lay on)."""
+    place = int.from_bytes(ob.statics(i)[0:2], "little")
+    return place == IN_HAND or (place < 0x8000 and ob.lookup(place) >= 0 and ob.class_of(place) == "PC")
+
+
 def blocks(rt, i: int) -> bool:
     """Whether a thing keeps the party out of its square now: EOB3's own answer (-1: it does), kept by
     the thing's class and state."""
@@ -109,7 +115,7 @@ def things(rt, level: int) -> dict:
             if out.get(b) != DOOR and blocks(rt, i):
                 out[b] = SOLID
         elif out.get(b) not in (DOOR, SOLID) and ob.is_a(c, "items") \
-                and int.from_bytes(S[0:2], "little") != IN_HAND:        # (our fix: one just picked up)
+                and not taken(ob, i):     # (our fix: not one just picked up, or come back after a throw)
             out[b] = ITEM
     return out
 

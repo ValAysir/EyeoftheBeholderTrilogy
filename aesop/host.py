@@ -123,6 +123,10 @@ class Host:
         self.thrown = thrown3.Thrown(self)     # (our addition) thrown items come back
         from aesop import rest3
         self.rest = rest3.Rest3(self)          # (our addition) Rest Until Healed
+        from aesop import camp3
+        self.camp = camp3.Camp3(self)          # (our addition) the camp's menu in pages
+        self.god = False
+        self.smooth_moves = False
         from aesop import journal3
         self.journal = journal3.Journal3(self)     # (our addition) the journal
         from aesop import flash3
@@ -185,7 +189,9 @@ class Host:
         except Exception:                          # noqa: BLE001 (no settings: defaults)
             prefs = {}
         self.sound_off = prefs.get("sound") == "off"
-        self.music_percent = int(prefs.get("music_volume", 100))
+        self.music_volume = int(prefs.get("music_volume", 100))
+        self.tunes_on, self.effects_on = bool(prefs.get("tunes", True)), bool(prefs.get("effects", True))
+        self.music_percent = self.music_volume if self.tunes_on else 0       # (what's heard: 0, tunes off)
         if self.sound_off:
             return
         pg = self.pg
@@ -210,6 +216,31 @@ class Host:
             dirs = [Path(d) for d in paths.hires_dirs(None, "eob3")] if self.hires is not None else []
             self._tracks = tracks3.Tracks(self, dirs)
         return self._tracks
+
+    def set_sound(self, tunes: bool, effects: bool) -> None:
+        """(our addition) The camp's Preferences: the music, the sound effects."""
+        self.tunes_on, self.effects_on = bool(tunes), bool(effects)
+        self.set_volume(self.music_volume)
+
+    def set_volume(self, percent: int) -> None:
+        self.music_volume = percent
+        self.music_percent = percent if self.tunes_on else 0
+        if not self.mixer_ok:
+            return
+        if self.music_percent <= 0:
+            self.stop_music()
+            self.tracks.stop()
+        else:
+            self.tracks.box.set_volume(percent / 100)
+
+    def set_god(self, on: bool) -> None:
+        """(our addition) God mode, from the launcher or the camp's Preferences, for this run."""
+        from aesop import god as god_mode
+        rt = self.runtime
+        self.god = bool(on)
+        god_mode.uninstall(self.vm, rt.objects)
+        if on:
+            god_mode.install(self.vm, rt.objects)
 
     def rest_begin(self) -> None:
         """(our addition, as EOB1/2's audio.rest_begin) A rest: no sound effects, and the camp's
@@ -239,7 +270,7 @@ class Host:
             self.tracks.stop()
 
     def play_effect(self, clip: bytes, index: int = -1) -> None:
-        if not self.mixer_ok or not clip or self.resting:
+        if not self.mixer_ok or not clip or self.resting or not self.effects_on:
             return
         from aesop.sound import to_pcm16, CLIP_RATE
         key = hash(clip)
@@ -629,7 +660,8 @@ class Host:
                 self._left = True
                 self._release_at = self.frames + 2
             elif kind == "key":
-                if not (self.journal.key(action[1]) or self.saves3.key(action[1]) or self._list_key(action[1])):
+                if not (self.journal.key(action[1]) or self.camp.key(action[1]) or self.saves3.key(action[1])
+                        or self._list_key(action[1])):
                     self._key(action[1])
             elif kind == "text":                     # (E3-4) typed characters, as given
                 for ch in action[1]:
@@ -657,7 +689,7 @@ class Host:
                     self.display.toggle_fullscreen()
                     continue
                 name = pg.key.name(e.key)
-                if self.journal.key(name):
+                if self.journal.key(name) or self.camp.key(name):
                     continue                           # (our addition: its page takes them all)
                 if self.saves3.key(name) or self._list_key(name):
                     continue                           # (our addition: F5, F8; QUICK / AUTO in the list)
@@ -1111,6 +1143,8 @@ class Host:
         at = self._logical(pos)
         if self.journal.mouse(kind, at, button):       # (our addition: the journal's page)
             return
+        if self.camp.mouse(kind, at, button):          # (our addition: the camp's menu)
+            return
         if self.saves3.mouse(kind, at, button):        # (our addition: QUICK / AUTO in the Restore list)
             return
         if at is not None:
@@ -1244,6 +1278,7 @@ class Host:
         self._free_hands(ms)
         self._sweep_tick()
         self.rest.install()
+        self.camp.install()
         self.thrown.tick()
         self.saves3.tick()
         self.journal.tick()
@@ -1282,13 +1317,7 @@ class Host:
         if self._party() is None or self._in_menu():
             self._hp_seen = {}
             return
-        if getattr(self, "rumble_on", None) is None:
-            try:
-                import audio
-                self.rumble_on = bool(audio.load_settings().get("rumble", True))
-            except Exception:                  # noqa: BLE001 (no settings: on)
-                self.rumble_on = True
-        if not self.rumble_on or not self._pad_visible:
+        if not self.rumble_wanted() or not self._pad_visible:
             return
         import game
         from aesop import party3
@@ -1298,6 +1327,15 @@ class Host:
         if hurt:
             down = any(now[o] <= 0 < was[o] for o in hurt)
             self.controllers.rumble(*(game.RUMBLE_DOWN if down else game.RUMBLE_HIT))
+
+    def rumble_wanted(self) -> bool:
+        if getattr(self, "rumble_on", None) is None:
+            try:
+                import audio
+                self.rumble_on = bool(audio.load_settings().get("rumble", True))
+            except Exception:                  # noqa: BLE001 (no settings: on)
+                self.rumble_on = True
+        return self.rumble_on
 
     # ---- (E3-8d) a gambit's inputs ----
     def queue_inputs(self, steps) -> None:
@@ -1582,6 +1620,8 @@ class Host:
         if getattr(self.runtime, "objects", None) is not None and self._party() is not None \
                 and acts3.camp_selecting(self.runtime):
             return "target"                        # ("on which character?", the camp's "which mage?")
+        if self.camp.showing():                    # (our fix: over the inventory too)
+            return "menu"
         return self.pad_map.screen(self.runtime.events.live_regions(), self._in_menu())
 
     def _pad_rows(self) -> list[int]:
@@ -1740,6 +1780,7 @@ class Host:
             page = self.gambits_page and self.page_sheet is not None
             self.hires.ui = self._stone_ui()
             self.hires.ui["journal"] = journal
+            self.hires.ui["title"] = self._party() is None and self._title_up()
             hide = _gp.AREA if page else None
             if self.journal.open and journal is None:
                 hide = (0, 0, 175, 119)
@@ -1850,10 +1891,16 @@ class Host:
                     typed = bytes(S[b:b + 64]).split(b"\0", 1)[0].decode("latin-1"), S[b + 65] if S[b + 66] else None
             from aesop import party3
             out = [p.box for p in party3.party(self.runtime) if -10 < p.hp <= 0]
-            return {"camp": camp_on, "talk": talk, "menus": menus, "rests": self._resting(), "typed": typed,
+            _m, S = self.camp.menu() if camp_on else (None, None)
+            lines = [self.camp.y(i) for i in range(S[5])] if self.camp.ours(S) else None
+            return {"camp": camp_on, "talk": talk, "lines": lines, "slots": self.saves3.buttons(), "menus": menus, "rests": self._resting(), "typed": typed,
                     "out": out}
         except (KeyError, IndexError, TypeError, ValueError, AttributeError):
             return {}                              # (no party or program yet)
+
+    def _title_up(self) -> bool:
+        ob = getattr(self.runtime, "objects", None)
+        return ob is not None and any(self._class_of(i) == "main menu" for i in range(len(ob.list)))
 
     def _class_of(self, i: int):
         try:
@@ -2142,7 +2189,7 @@ class PadLook(eob3_pad.Look):
                 continue
             S = ob.statics(i)
             if len(S) > party3.EREGION and (S[party3.EX], S[party3.EY], S[party3.ELVL]) == (x, y, level) \
-                    and int.from_bytes(S[0:2], "little") != automap3.IN_HAND \
+                    and not automap3.taken(ob, i) \
                     and ob.is_a(ob.class_of(i), "items") and (S[party3.EREGION] >= 4 or S[party3.EREGION] in half):
                 return True
         return False
@@ -2157,7 +2204,8 @@ class PadLook(eob3_pad.Look):
 
     def camp_menu(self) -> bool:
         from aesop import acts3
-        return self.host._party() is not None and acts3.camp_menu(self.host.runtime)
+        return self.host._party() is not None and acts3.camp_menu(self.host.runtime) \
+            and self.host.camp.page == "camp"      # (its other pages: B is Esc, a page back)
 
     def save_name(self) -> str | None:
         from aesop import acts3
@@ -2299,6 +2347,7 @@ def run(data_dir=None, input_script=None, window=None, fullscreen=None, max_rela
     start = start if start in START_CHOICES_EOB3 else "title"
     god = bool(god)
     graphics = graphics or "original"
+    h.god = god
     h.smooth_moves = bool(smooth)             # (step 107) Movement: Smooth - the view slides by depth
     if graphics in ("enhanced", "enhanced_smooth", "enhanced_ui"):   # (E3-8c) View → Enhanced (UI)
         import hud
@@ -2351,9 +2400,8 @@ def run(data_dir=None, input_script=None, window=None, fullscreen=None, max_rela
             rt.mem[BOOT_MODE_CELL] = mode
             rt.live_slot, live = live, None
             h.bind(rt, vm)
-            if god:
-                from aesop import god as god_mode
-                god_mode.install(vm, objects)                    # (E3-8c) the launcher's god mode
+            if h.god:
+                h.set_god(True)                                  # (E3-8c) the launcher's god mode
             frames_before = h.frames
             try:
                 objects.create_program(0, "start")

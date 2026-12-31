@@ -45,7 +45,8 @@ MSG_LOADED = {QUICK: "Quick save loaded.", AUTO: "Autosave loaded."}
 
 # the Restore Game list's two choices: slot -> (text, its box on EOB3's screen)
 LIST = (16, 10, 175, 119)
-CHOICES = {QUICK: ("QUICK", (36, 108, 74, 117)), AUTO: ("AUTO", (120, 108, 152, 117))}
+CHOICES = {QUICK: ("QUICK", (12, 108, 60, 117)), AUTO: ("AUTO", (116, 108, 164, 117))}
+CANCEL = "CANCEL", (64, 108, 112, 117)          # (EOB3's own, between them)
 LIST_WINDOW, OUR_WINDOW = 3, 99        # EOB3's text window for the list; one of our own
 DIM, LIT = 21, 144              # (EOB3's own colours for its lines)
 
@@ -156,6 +157,14 @@ class Saves3:
     def choices(self) -> list[int]:
         return [s for s in CHOICES if self.has(s)]
 
+    def buttons(self) -> list:
+        """For the stone page (aesop.hires): the list's last line, [(words, its box, picked out: True,
+        False, None as EOB3 has it)]."""
+        if not self.list_up():
+            return []
+        ours = [CHOICES[s] + (s == self.focus,) for s in self.choices()]
+        return ours + [CANCEL + (False if self.focus is not None else None,)]
+
     def _list_tick(self) -> None:
         if not self.list_up():
             self.focus = self._drawn = None
@@ -173,7 +182,7 @@ class Saves3:
         for s in self._have:
             text, box = CHOICES[s]
             scr.text_window(OUR_WINDOW, box)
-            scr.text_style(OUR_WINDOW, t.font_num, 0)
+            scr.text_style(OUR_WINDOW, t.font_num, 2)
             scr.text_color(OUR_WINDOW, LIT if s == self.focus else DIM)
             scr.text_xy(OUR_WINDOW, box[0], box[1] + 2)
             scr.print_text(OUR_WINDOW, text)

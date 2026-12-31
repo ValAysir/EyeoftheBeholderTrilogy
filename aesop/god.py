@@ -78,3 +78,9 @@ def install(vm, objects) -> bool:
     vm._sstore = store
     objects.send = send
     return True
+
+
+def uninstall(vm, objects) -> None:
+    """God mode off again (the camp's Preferences)."""
+    vm.__dict__.pop("_sstore", None)
+    objects.__dict__.pop("send", None)
