@@ -42,6 +42,7 @@ from pathlib import Path
 import eob3_pad
 
 FPS = 30
+VORTEX_FRAMES = 2 * FPS                        # (the cone of cold's: about 1.2 seconds; never longer than this)
 CAMP_OBJECTS, MENU_OBJECTS = (2000, 2012), (2000, 2080)      # (where the scripts' camp and menus are made)
 CAMP_SPOTS = [(1, 3), (174, 3), (174, 34), (1, 62), (174, 63), (1, 117), (60, 118), (120, 118), (174, 92), (174, 117),
               (2, 90), (173, 48)]                            # (of the camp's page: where no line is printed)
@@ -121,6 +122,7 @@ class Host:
         self.saves3 = saves3.Saves3(self)      # (our addition) quick save, autosave
         from aesop import thrown3
         self.thrown = thrown3.Thrown(self)     # (our addition) thrown items come back
+        self.freed3: list = []                 # (rules3) stuck buttons and levers paid for: [level, object]
         from aesop import rest3
         self.rest = rest3.Rest3(self)          # (our addition) Rest Until Healed
         from aesop import camp3
@@ -760,7 +762,7 @@ class Host:
         if self.save_dir is not None:                   # (E3-8d) the gambits beside the slot
             savefiles.save_gambits(self.save_dir, slot, self.gambit_state)
             savefiles.save_automap(self.save_dir, slot, self.walked.to_json())   # (step 109)
-            savefiles.save_returning(self.save_dir, slot, self.thrown.to_json())
+            savefiles.save_returning(self.save_dir, slot, {**self.thrown.to_json(), "freed": self.freed3})
             savefiles.save_journal(self.save_dir, slot, self.journal.data.to_json())
 
     def _restored(self, slot: int) -> None:
@@ -773,8 +775,10 @@ class Host:
         self.saves3.restored()
         self.journal.restored(savefiles.load_journal(self.save_dir, slot)
                               if slot >= 1 and self.save_dir is not None else {})
-        self.thrown.restore(savefiles.load_returning(self.save_dir, slot)
-                            if slot >= 1 and self.save_dir is not None else {})
+        kept = savefiles.load_returning(self.save_dir, slot) if slot >= 1 and self.save_dir is not None else {}
+        freed = kept.pop("freed", None)
+        self.freed3 = [v for v in freed if isinstance(v, list)] if isinstance(freed, list) else []
+        self.thrown.restore(kept)
         if slot >= 1 and self.save_dir is not None:
             self.walked = automap3.Walked.from_json(savefiles.load_automap(self.save_dir, slot))
             for obj, st in savefiles.load_gambits(self.save_dir, slot).items():
@@ -938,6 +942,20 @@ class Host:
         self.bursts = getattr(self, "bursts", [])[-7:]
         self.bursts.append(magic.burst(random.Random(), x, y, max(0, scale - 1), radius, count, step, aspect, colours,
                                        max_y, (0, 0, 175, 119)))
+
+    def vortex(self, count, radius, step, disorder, colours) -> None:
+        """(our addition) The cone of cold's vortex: EOB3's do_ice, as EOB1/2's (magic.Vortex). The script waits for
+        it, as the original does: the cone strikes after."""
+        import random
+        import magic
+        v = magic.Vortex(random.Random(), None, count, radius, step, disorder, colours)
+        self.bursts = getattr(self, "bursts", [])[-7:] + [v]
+        from aesop import acts3
+        rt = self.runtime
+        rt.objects.send(0, acts3.msg(rt, "draw view"), [0])       # (its script has just cleared the view)
+        until = self.frames + VORTEX_FRAMES
+        while v.alive and v in self.bursts and self.frames < until:
+            self.pump()
 
     def _dots_tick(self, ms: int) -> None:
         bursts = getattr(self, "bursts", None)
@@ -1679,6 +1697,8 @@ class Host:
             reach3.install(self)
             from aesop import spells3                                           # (our spell changes, as EOB1/2's)
             self.spell_rules = spells3.install(self)
+            from aesop import rules3                                            # (locks, experience, bows: as EOB1/2's)
+            self.rules3 = rules3.install(self)
             self._reach_on = ob
         if getattr(self, "_slides_on", None) is not ob and ob.has_class("dungeon"):   # (step 107: the view's
             from aesop import slides3                                                 #  passes watched)

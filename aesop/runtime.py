@@ -523,6 +523,11 @@ class Runtime:
         if self.host is not None and hasattr(self.host, "dots") and len(a) >= 10:
             self.host.dots(*a[2:9], tuple(self.vm.read_string(a[9]).encode("latin-1")) + (0,))
 
+    def rt_do_ice(self, a):
+        """A cone's vortex (page, view, count, radius, step, disorder, colours): Host.vortex."""
+        if self.host is not None and hasattr(self.host, "vortex") and len(a) >= 7:
+            self.host.vortex(*a[2:6], tuple(self.vm.read_string(a[6]).encode("latin-1")) + (0,))
+
     def rt_create_program(self, a):
         return self.objects.create_program(a[0], a[1] & 0xFFFF)
 

@@ -2999,3 +2999,19 @@ Only the enhanced looks: the original graphics are as they were.
   giant strength, invisibility). Cursed: an item in hand or worn with W:itmflags 1024. energy_drain: levels or strength
   lost (new: EOB1/2 have no such state). Not shown, as in Spells.xlsx: invisibility, blur, the resistances and protections
   from fire, cold, lightning, paralysis. EOB3's "gassed" (PCstat 16) has no icon.
+
+### EOB3: EOB1/2's rule changes (2027-01-01; aesop/rules3; tests/test_eob3_rules)
+
+- **Locks**: EOB3 never had them picked (its "You fail to pick the lock.", string 867, is used by nothing). A "user click" on
+  a "locks" object with thieves' tools in hand, or nothing in hand + tools in any pack + a thief ("qualified class",
+  "is given class"): 1 in 3, no breaking. Picked = what a fitting key does (set state 1, event 37, its sound) without
+  "key used". Our click must "clear feature list" and "update" the lock as theirs does, or it can't be clicked again.
+- `METAL`: the key kinds ("report" 2006) that can be picked: gold 4, iron 5, silver 7, brass 8, copper 9 - 11 of 28
+  locks. Not holy 0, crystal 1, fire 2, frost 3, nor "keyhole"s sharing a square (the mage guild's four).
+- **Experience**: game.XP_PICK_LOCK / XP_FORCE_DOOR x the level's number, by the kernel's "experience". No doors to force in
+  EOB3: a stuck button or lever freed counts. Once each: `Host.freed3`, in RETURNING_xx.json as "freed".
+- **Bows, slings**: arrows are 1d6 and rocks 1d4 in EOB3 already (the launcher's dice in EOB1/2); the launcher's bonus
+  is added to "weapon damage" (EOB2's Bow +1, Sling +1 come over), and to iteminfo3's pages.
+- **do_ice** ported: `Host.vortex` (magic.Vortex), for cone of cold (40), death spell (50), acid storm (60). The script
+  waits for it (pump). "vortex effect" clears the view first: drawn again under it.
+- Ice storm, the cone's freezing and the acid arrow's burn were done already (spells3, 2026-12-21).

@@ -143,8 +143,8 @@ def damage(rt, pc, item: int, known: bool = False):
         shot = _ammo(rt, pc, item)
         if not shot:
             return None
-        n, sides, plus = dice(rt, shot)            # (EOB3's bows add nothing of their own)
-        add = bonus(rt, shot)
+        n, sides, plus = dice(rt, shot)
+        add = bonus(rt, shot) + (known_bonus(rt, item) if known else bonus(rt, item))     # (rules3: the bow's too)
     elif _is(rt, item, "weapons") and not ask(rt, item, FLAGS) & AMMO:
         flags = ask(rt, item, FLAGS)
         n, sides, plus = dice(rt, item)
@@ -197,7 +197,9 @@ def describe(rt, pc, item: int) -> list:
         weapon = True
         shot = _ammo(rt, pc, item)
         what = "arrows" if _is(rt, item, "bows") else "rocks"
-        lines.append((S_LAUNCHER_ARMED.format(what, _dice(dice(rt, shot))) if shot else S_LAUNCHER.format(what)) + two + ".")
+        n, sides, plus = dice(rt, shot) if shot else (0, 0, 0)
+        lines.append((S_LAUNCHER_ARMED.format(what, _dice((n, sides, plus + known_bonus(rt, item)))) if shot
+                      else S_LAUNCHER.format(what)) + two + ".")
     elif _is(rt, item, "weapons"):
         small, large = dice(rt, item), dice(rt, item, LARGE)
         s = S_DAMAGE.format(_dice(small))
