@@ -528,6 +528,8 @@ def draw_block_monsters(scene, out, index: int, block: int, facing: int, clip) -
         if flat is not None:                  # just hit, or (EOB2) stoned: drawn in one flat colour
             shp = Shape(shp.width, shp.height, bytes(flat if p else 0 for p in shp.pixels),
                         key=shp.key, fx=("flash", flat), real_w=shp.real_w)
+        if getattr(scene, "drawn", None) is not None:
+            scene.drawn[id(m)] = (x, y, w, shp.height)    # (our addition: hitfx - where it's seen)
         scene._blit(out, shp, x, y, f < 0, clip)
         for row in kind.decorations:          # (EOB2) decoration sprites over the monster
             if not row:

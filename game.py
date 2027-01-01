@@ -256,6 +256,8 @@ class Game:
         self.waiting_dialogs: list = []         # dialogs waiting for the one showing
         self.god_mode = False                  # (testing) nothing hurts, nobody starves
         self.rumble = None                     # (our addition) (strength, ms) for the main loop to play
+        import hitfx
+        self.hitfx = hitfx.HitFx()             # (our addition) slashes, and the damage on the monsters
         self.solved: dict[int, set] = {}      # (our addition) per level: puzzle blocks whose script has acted
         self._puzzles: dict = {}
         self.look_slot = None                  # (our addition) the inventory slot under the mouse
@@ -1014,6 +1016,7 @@ class Game:
         chat = getattr(self, "chat", None)
         if chat is not None:                   # (its time runs on under the camp or a dialog)
             self.chat = (chat[0], chat[1], chat[2] - dt_ms) if chat[2] > dt_ms else None
+        self.hitfx.update(dt_ms)
         self._update(dt_ms)
         audio.flush(self)                      # sounds held back this frame play now
         audio.hold_music(self._in_encounter())  # (our addition) the music waits till it's over
@@ -2504,6 +2507,8 @@ def main() -> None:
             player = Player(block % 32, block // 32, player.facing if facing is None else facing)
     import transitions                         # (our addition) smooth movement, as last chosen
     transitions.ENABLED = bool(settings.load().get("smooth_moves", False))
+    import hitfx                               # (our addition) slashes and the damage in the view (Preferences)
+    hitfx.ENABLED = bool(settings.load().get("hit_effects", False))
     if not args.mute:
         audio.init(args.data_dir)
         audio.set_backend(args.sound or audio.load_settings().get("sound", "amiga"))
@@ -2908,6 +2913,8 @@ def play(game: Game, screen, clock, new_game):
             return "menu"
         renderer.draw(screen, game)
         slides.after_draw(screen, renderer, game, pygame.time.get_ticks())   # (our addition: smooth movement)
+        if isinstance(renderer, ClassicRenderer):
+            renderer.draw_hits(screen, game)                                  # (our addition: hitfx)
         if isinstance(renderer, ClassicRenderer):
             cursor = pygame.mouse.get_pos()
             if game.pad_cursor:                    # (controller: the held item shows in the view)

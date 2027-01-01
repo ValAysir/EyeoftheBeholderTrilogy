@@ -103,13 +103,15 @@ class Log3:
         return act if act is not None and (kind is None or act["kind"] in kind) else None
 
     def _melee(self, index, args, proceed):
-        act = {"kind": "melee", "pc": args[0] if args else -1, "foe": None, "hit": None, "told": False}
+        act = {"kind": "melee", "pc": args[0] if args else -1, "foe": None, "hit": None, "told": False, "weapon": index}
         self._acts.append(act)
         try:
             out = proceed()
         finally:
             self._acts.pop()
         name = self._pc(act["pc"])
+        if name and act["foe"] is None and out in (-1, -5, -6):     # (our addition: hitfx - at nothing, or a thing)
+            self.host.hits.swing(index, act["pc"], None)
         if name and act["foe"] is not None and not act["told"]:
             if act["hit"]:
                 self.say(combat.MSG_NO_DAMAGE.format(name, act["name"]))
@@ -170,6 +172,8 @@ class Log3:
             return out
         if act["kind"] in ("melee", "missile") and args and self._is(args[0], "NPC"):
             act["foe"], act["hit"], act["name"] = args[0], bool(out), self._monster(args[0])
+            if act["kind"] == "melee" and self._pc(act["pc"]):
+                self.host.hits.swing(act["weapon"], act["pc"], args[0])
         elif act["kind"] == "contact" and index == act["npc"] and args:
             act["rolled"][args[0]] = act["rolled"].get(args[0], False) or bool(out)
         return out
@@ -213,6 +217,7 @@ class Log3:
             kind = act["kind"] if act is not None else None
             if kind in ("melee", "missile"):
                 act["told"] = True
+                self.host.hits.fx.hit(index, n, kind == "missile")
                 more = combat.MSG_RESISTS_WEAPONS if less else ""
                 line = combat.MSG_MELEE_HIT.format(who, name, n) if kind == "melee" else \
                     combat.MSG_MISSILE_HIT.format(who, act["item"], name, n)

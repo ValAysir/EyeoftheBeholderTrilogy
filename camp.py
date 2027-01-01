@@ -105,6 +105,7 @@ S_HOURS = "Hours rested: {:<4d}"
 PREFS = ("Tunes are {}", "Sounds are {}", "God mode is {}",   # (god mode: for testing)
          "Sound is {}")                                       # (AdLib or Amiga, if its files are here)
 S_COMBAT_LOG = "Combat log is {}"       # (our addition: combat.COMBAT_LOG, kept in the settings)
+S_HIT_EFFECTS = "Hit effects are {}"     # (our addition: hitfx.ENABLED, kept in the settings)
 S_RUMBLE = "Rumble is {}"               # (our addition: the controller shakes when a character is hurt)
 S_BUTTONS = "Buttons: {}"                # (our addition: the controller's symbols on the hands they use)
 S_MOVEMENT = "Movement: {}"               # (our addition: transitions.py - the view slides between squares)
@@ -296,7 +297,8 @@ def _main_buttons(labels, values=None):
     """A menu's buttons (values 1, 2, ... unless given) and Exit (0)."""
     values = values or list(range(1, len(labels) + 1))
     if COMPACT:
-        out = [Button(s, (12, 17 + 12 * i, 158, 11), v) for i, (s, v) in enumerate(zip(labels, values))]
+        step = 12 if len(labels) <= 9 else 11          # (ten lines still end above Exit)
+        out = [Button(s, (12, 17 + step * i, 158, step - 1), v) for i, (s, v) in enumerate(zip(labels, values))]
         out.append(Button("Exit", (130, 128, 40, 11), 0, 7))
         return out
     out = [Button(s, (12, 20 + 17 * i, 158, 14), v) for i, (s, v) in enumerate(zip(labels, values))]
@@ -1252,12 +1254,18 @@ def _transitions():
     return transitions
 
 
+def _hitfx():
+    import hitfx
+    return hitfx
+
+
 def preference_labels(g) -> list[tuple[str, object]]:
     """The Preferences menu's lines: (label, value). The original's, and ours."""
     out = [(PREFS[0].format("ON" if g.pref_music else "OFF"), 1),
            (S_MUSIC_VOLUME.format(audio.music_volume()), VOLUME),
            (PREFS[1].format("ON" if g.pref_sounds else "OFF"), 2),
            (S_COMBAT_LOG.format("ON" if combat.COMBAT_LOG else "OFF"), 5),
+           (S_HIT_EFFECTS.format("ON" if _hitfx().ENABLED else "OFF"), 9),
            (S_RUMBLE.format("ON" if getattr(g, "pref_rumble", True) else "OFF"), 6),
            (S_BUTTONS.format(BUTTON_NAMES.get(getattr(g, "pref_buttons", "xbox"), "Xbox")), 7),
            (S_MOVEMENT.format("Smooth" if _transitions().ENABLED else "Instant"), 8),
@@ -1292,6 +1300,10 @@ def toggle_preference(g, choice) -> bool:
         T = _transitions()
         T.ENABLED = not T.ENABLED
         audio.save_settings(smooth_moves=T.ENABLED)
+    elif choice == 9:
+        H = _hitfx()
+        H.ENABLED = not H.ENABLED
+        audio.save_settings(hit_effects=H.ENABLED)
     elif choice == 4 and audio.amiga_available():
         audio.set_backend("adlib" if audio.backend() == "amiga" else "amiga")
         audio.save_settings(sound=audio.backend())

@@ -247,6 +247,9 @@ class Runtime:
             flash = getattr(self.host, "flash", None)          # (our fix: a monster just hit, aesop.flash3)
             flat = flash.colour(a[8]) if flash is not None and len(a) > 8 else None
             extra = {} if flat is None else {"flat": flat}
+            hits = getattr(self.host, "hits", None)            # (our addition: where a monster's seen, aesop.hits3)
+            if hits is not None and hits.drawing is not None:
+                hits.seen(table & 0xFFFF, number & 0xFFFF, x, y, mirror, scale)
             self.screen.draw_bitmap(table & 0xFFFF, number & 0xFFFF, x, y, mirror, scale,
                                     self.events.window(page), **extra)
         except BAD_RESOURCE:

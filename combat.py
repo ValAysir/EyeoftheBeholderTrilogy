@@ -454,6 +454,8 @@ class Combat:
                      else MSG_NO_DAMAGE.format(f"{who}'s {what}", name)
                      + (MSG_RESISTS_WEAPONS if self.last_note == "resists" else ""))
         if dmg > 0:
+            if who:
+                self.game.hitfx.hit(id(m), dmg, True)      # (our addition)
             line = (MSG_MISSILE_HIT.format(who, what, name, dmg)
                     + (MSG_RESISTS_WEAPONS if self.last_note == "resists" else "")) if who else None
             self.damage_monster(m, dmg, bool(flags & 0x800), fo.attacker if who else -1,

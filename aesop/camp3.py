@@ -43,6 +43,7 @@ PAGES = {
            ("Scribe Scroll", SCRIBE), (journal3.S_JOURNAL, JOURNAL), ("Preferences", PREFS), ("Game Options", OPTIONS),
            ("Break Camp", BREAK)),
     PREFS: (("numbers", NUMBERS), ("tunes", "tunes"), ("volume", "volume"), ("sounds", "sounds"), ("combat log", "combat log"),
+            ("hit effects", "hit effects"),
             ("rumble", "rumble"), ("buttons", "buttons"), ("movement", "movement"), ("god", "god"), ("Back", BACK)),
     OPTIONS: (("Load Game", LOAD), ("Save Game", SAVE), ("Drop Character", DROP), ("Quit Game", QUIT), ("Back", BACK)),
 }
@@ -256,6 +257,9 @@ class Camp3:
             return f"Sounds are {onoff(heard and h.effects_on)}"
         if what == "combat log":
             return f"Combat log is {onoff(h.combat_log)}"
+        if what == "hit effects":
+            import hitfx
+            return f"Hit effects are {onoff(hitfx.ENABLED)}"
         if what == "rumble":
             return f"Rumble is {onoff(h.rumble_wanted())}"
         if what == "buttons":
@@ -285,6 +289,10 @@ class Camp3:
         elif what == "combat log":
             h.combat_log = not h.combat_log
             settings.save(combat_log=h.combat_log)
+        elif what == "hit effects":
+            import hitfx
+            hitfx.ENABLED = not hitfx.ENABLED
+            settings.save(hit_effects=hitfx.ENABLED)
         elif what == "rumble":
             h.rumble_on = not h.rumble_wanted()
             settings.save(rumble=h.rumble_on)

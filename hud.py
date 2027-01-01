@@ -501,6 +501,8 @@ def load_hud_graphics(data_dir) -> HudGraphics:
     _use_eob3_faces(data_dir, portraits, npcs)
     deco = decode_image(need("DECORATE.CPS"))
     thrown = decode_image(need("THROWN.CPS"))
+    import games
+    red_y, green_y = (72, 96) if games.current().rules.combat_v2 else (144, 168)     # (our fix: EOB2's are higher up)
     _apply_face_style(data_dir, portraits, npcs)
     return HudGraphics(
         font6=Font.parse(need("FONT6.FNT"), "FONT6"),
@@ -510,8 +512,8 @@ def load_hud_graphics(data_dir) -> HudGraphics:
         dead_face=tag(cut_shape(deco, 0, 88, 4, 32), "ui/hud/dead_face"),
         disabled_face=tag(cut_shape(deco, 4, 88, 4, 32), "ui/hud/disabled_face"),
         slot_grid=tag(cut_shape(deco, 8, 88, 4, 16), "ui/hud/slot_grid"),
-        red_splat=tag(cut_shape(thrown, 16, 144, 5, 24), "ui/hud/red_splat"),
-        green_splat=tag(cut_shape(thrown, 16, 168, 5, 16), "ui/hud/green_splat"),
+        red_splat=tag(cut_shape(thrown, 16, red_y, 5, 24), "ui/hud/red_splat"),
+        green_splat=tag(cut_shape(thrown, 16, green_y, 5, 16), "ui/hud/green_splat"),
         compass=[tag(cut_shape(deco, x * 3, y, 3, h), f"ui/compass/piece{piece}_facing{'NESW'[x]}")
                  for piece, (y, h) in enumerate(((120, 17), (137, 10), (147, 10))) for x in range(4)],
         invent=invent,

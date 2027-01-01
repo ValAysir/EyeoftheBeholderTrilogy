@@ -143,6 +143,8 @@ class Host:
         self.smooth_moves = False
         from aesop import journal3
         self.journal = journal3.Journal3(self)     # (our addition) the journal
+        from aesop import hits3
+        self.hits = hits3.Hits3(self)              # (our addition) slashes, and the damage on the monsters (hitfx)
         from aesop import flash3
         self.flash = flash3.Flash(self)            # (our fix) a hurt monster's flash
         self.resting = False                   # (a rest: its music, no sound effects)
@@ -206,6 +208,8 @@ class Host:
         self.sound_off = prefs.get("sound") == "off"
         self.music_volume = int(prefs.get("music_volume", 100))
         self.combat_log = bool(prefs.get("combat_log", True))
+        import hitfx
+        hitfx.ENABLED = bool(prefs.get("hit_effects", False))
         self.tunes_on, self.effects_on = bool(prefs.get("tunes", True)), bool(prefs.get("effects", True))
         self.music_percent = self.music_volume if self.tunes_on else 0       # (what's heard: 0, tunes off)
         if self.sound_off:
@@ -1366,6 +1370,7 @@ class Host:
         self.journal.tick()
         self.tracks.tick()
         self.flash.tick()
+        self.hits.tick(ms)
         self._start_tick()
         self._gambit_inputs()
         self._gambits_tick(ms)
@@ -1977,6 +1982,10 @@ class Host:
                     if pic is not None:
                         self.canvas.blit(pic, self.wide._dst(widescreen.VIEW_FRAME)[:2])
                 self._dots_draw(self.wide._dst(widescreen.VIEW))
+                if self.hits.draw(self.wide._dst(widescreen.VIEW)):
+                    pic = self.wide._pic("view_frame", widescreen.VIEW_FRAME)
+                    if pic is not None:
+                        self.canvas.blit(pic, self.wide._dst(widescreen.VIEW_FRAME)[:2])
                 self._chat_draw(self.wide._dst(widescreen.VIEW), 6 * self.wide.k)
             self._draw_pad_frame()
             self._draw_hand_buttons()
@@ -1997,6 +2006,7 @@ class Host:
             cw, ch = self.game_size                          # (step 106) the chat box over the view
             self._slide_draw((0, 0, cw * 176 // 320, ch * 120 // 200))   # (step 107) a slide under it
             self._dots_draw((0, 0, cw * 176 // 320, ch * 120 // 200))
+            self.hits.draw((0, 0, cw * 176 // 320, ch * 120 // 200))
             self._chat_draw((0, 0, cw * 176 // 320, ch * 120 // 200), cw / 320)
             self._draw_pad_frame()
             self._draw_hand_buttons()

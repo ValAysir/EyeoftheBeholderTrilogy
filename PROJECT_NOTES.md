@@ -3040,3 +3040,16 @@ Only the enhanced looks: the original graphics are as they were.
   its tables "portrait resource": faces3 puts the letter in Screen.face_alts then; a stamp's shape is the letter.
 - hires.ALSO: character creation's backdrop may be in screens/ as well as ui/sheets/ (the user put it in eob3/screens).
 - Character creation's blue buttons (CHARGENB_CPS) have no redrawn picture, in any of the three games.
+
+### Hit effects, all three games (2027-01-01; hitfx, aesop/hits3; tests/test_hitfx, test_eob3_hitfx)
+
+- The user's idea: a slash as a character strikes (small, medium, large), the green splat with the damage on the monster.
+  Off at first: "Hit effects" in the camp's Preferences (setting hit_effects, hitfx.ENABLED).
+- hitfx.size_of: two hands or 10 and up on the dice - large; 4 or less - small; else medium. The off hand's the other way.
+- Slashes are drawn by the module (slash_picture), or from ui/effects/slash_small / _medium / _large (one picture, or
+  _1, _2 ... in turn) in any hi-res folder. Original graphics: pixels at the view's own size, each game's own splat.
+- Melee: slash + number; arrows and thrown weapons: the number. Not spells. A monster not in the view (beside, behind): nothing.
+- Where a monster is: SceneBuilder.drawn (id -> box) in EOB1/2; in EOB3 the picture after its "report" 1001 in "draw" [NPC].
+- EOB1/2 draw it after the frame (ClassicRenderer.draw_hits, from the main loop), the view's frame back on top.
+- (our fix) EOB2's red and green splats (THROWN.CPS at y 72, 96; EOB1's 144, 168) were blank in the original graphics.
+- Ten Preferences lines (Amiga sounds there): 11 apart, not 12, to end above Exit.

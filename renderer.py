@@ -470,6 +470,37 @@ class ClassicRenderer(Renderer):
         sx, sy = pic.get_width() / 320, pic.get_height() / 200
         return pygame.Rect(0, 0, round(176 * sx), round(120 * sy))
 
+    def draw_hits(self, screen, game) -> None:
+        """(our addition: hitfx) The slashes and the damage over the view, the frame round it back on top; nothing
+        over a menu, a letter or (the original layout) the inventory."""
+        fx, rect = getattr(game, "hitfx", None), self.view_rect()
+        if fx is None or rect is None or self.scene is None:
+            return
+        p = game.player
+        fx.pose((game.level_number, p.x, p.y, p.facing))
+        if not fx:
+            return
+        fx.where = self.scene.drawn
+        if (getattr(game, "camp", None) is not None or getattr(game, "parchment", None) is not None
+                or getattr(game, "defeated", False)
+                or (getattr(game, "inventory_char", None) is not None and not isinstance(self, WideRenderer))):
+            return
+        compositor = getattr(self, "compositor", None)
+        fx.draw(pygame, screen, rect, compositor.pack if compositor is not None else None, self._plain_splat)
+        for pic, at in self.view_overlays():
+            screen.blit(pic, at)
+
+    def _plain_splat(self):
+        """The green splat as the original has it, in this level's colours."""
+        s, pal = self.hud.green_splat if self.hud is not None else None, self.gfx.palette
+        if s is None:
+            return None
+        out = pygame.Surface((s.width, s.height), pygame.SRCALPHA)
+        for i, c in enumerate(s.pixels):
+            if c:
+                out.set_at((i % s.width, i // s.width), tuple(pal[c][:3]))
+        return out.subsurface(out.get_bounding_rect())
+
     def view_layers(self, game, pose):
         """(our addition: transitions.py) The view at a pose (x, y, facing) in its
         layers (scene.LAYERS, far to near) as see-through pictures the size of

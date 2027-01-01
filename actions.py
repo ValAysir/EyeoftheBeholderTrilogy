@@ -158,6 +158,15 @@ def use_horn(game, ci: int, slot: int) -> None:
 
 # --- Weapons ----------------------------------------------------------------------------
 
+def slash_of(game, item: int) -> str:
+    """(our addition) The slash a weapon makes (hitfx): by its dice and whether it takes both hands."""
+    import hitfx
+    if not item or game.items is None:
+        return hitfx.SMALL
+    t = game.items.types[game.items.items[item].type]
+    return hitfx.size_of(_dice_range(t.dmg_small)[1], t.hands == 2)
+
+
 def use_weapon(game, ci: int, slot: int, item: int) -> None:
     """Attack with a hand (useSlotWeapon)."""
     c = game.party[ci]
@@ -166,6 +175,8 @@ def use_weapon(game, ci: int, slot: int, item: int) -> None:
         rules.remove_effect(game, ci, T.INVISIBILITY_SPELL)   # attacking makes you visible
     kind = kind_of(game, item)
     result, target = 0, None
+    swung = kind == KIND_MELEE or (kind == KIND_THROWN and ci // 2 == 1 and has_reach(game, item)
+                                   and bool(melee_reach(game, ci, item)))
     if kind == KIND_MELEE:
         result, target = melee_attack(game, ci, item)
         audio.play(32)
@@ -181,6 +192,10 @@ def use_weapon(game, ci: int, slot: int, item: int) -> None:
     elif kind == KIND_LAUNCHER:
         result = fire_launcher(game, ci, item)
 
+    if swung and result != STATUS_CANT_REACH and result != 0:   # (our addition: hitfx)
+        game.hitfx.swing(slash_of(game, item), None if target is None else id(target), slot == 1)
+        if target is not None:
+            game.hitfx.hit(id(target), result)
     if result > 0:
         it = game.items.items[item]
         if it.flags & 0x08:                      # vampiric weapon: heals the wielder

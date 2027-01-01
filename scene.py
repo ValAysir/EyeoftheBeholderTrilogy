@@ -115,6 +115,7 @@ class SceneBuilder:
         self.gfx = gfx
         self.item_gfx = item_gfx
         self.objects = objects
+        self.drawn: dict = {}        # (our addition: hitfx) a monster's id -> where the view shows it: x, y, w, h
         self.teleporter_pulse = 0    # flips about twice a second (set by the game)
         self._pieces = {}            # (enhanced graphics) wall pieces as pictures
         self._only = None            # (smooth movement) the one layer being drawn (LAYERS), or None
@@ -908,6 +909,7 @@ class SceneBuilder:
     def render(self, x: int, y: int, facing: int, flags: int = 0xFF) -> bytes:
         """The 176x120 view as palette indices. `flags` picks what's drawn over the
         wall tiles, as drawSceneShapes' draw flags (DRAW_*; trilogy build)."""
+        self.drawn.clear()
         out = self._render_tiles(x, y, facing)
         if flags and (self.gfx.decorations or self.gfx.door_shapes or self.objects is not None):
             self._draw_shapes(out, x, y, facing, flags)
