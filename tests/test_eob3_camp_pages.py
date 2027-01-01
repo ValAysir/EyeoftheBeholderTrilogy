@@ -177,6 +177,8 @@ expect("an item back in the pack isn't on the map, one on the floor is", s["map"
 # --- the title's menu
 def title(h):
     scr = h.runtime.screen
+    reps = h.hires.reps
+    reps._has[reps.res.find("Menu shapes"), 0] = None       # (as without hires/eob3/ui/menu_shapes)
     h.hires.ui["title"] = h._party() is None and h._title_up()
     out = h.hires.base(scr.pixels)
     SEEN["title"] = (h.hires.ui["title"], len(h.hires._runs), sum(a != b for a, b in zip(out, scr.pixels)) > 400,
@@ -185,5 +187,34 @@ def title(h):
 
 s = run("title", [], {200: title}, start="menu")
 expect("the title: its painted lines taken out under ours, the rest untouched", s["title"], (True, 5, True, True))
+
+
+def redrawn(h):
+    """With a title picture of the player's (any picture will do): the lines moved, a click moved back."""
+    hi = h.hires
+    hi.reps._has[hi.reps.res.find("Menu shapes"), 0] = hi.reps.pack.find("ui/layout/window")
+    hi.reps.overlays(hi.reps.res.find("Menu shapes"), 0)
+    hi.ui["title"] = True
+    hi.begin(h.runtime.screen)
+    rows = sorted(r.y for r in hi._runs)
+    theirs = sorted(r.y for r in h.runtime.screen.text_runs if r.text.strip())
+    SEEN["redrawn"] = (rows, theirs, [(hi.to_theirs((160, y + 3))[1] - 107) // 8 for y in rows])
+
+
+def point(h):
+    redrawn(h)
+    w, t = h.canvas.get_size()
+    h._window_mouse("move", (w // 2, round(147 * t / 200)))       # (on the last line, as shown)
+
+
+def lit(h):
+    pal = h.runtime.screen.palette
+    SEEN["lit"] = max((r for r in h.runtime.screen.text_runs if r.text.strip()), key=lambda r: sum(tuple(pal[r.fg])[:3])).text
+
+
+s = run("redrawn", [], {200: point, 215: lit}, start="menu")
+expect("a redrawn title: its lines centred, each answering where it shows", s["redrawn"],
+       ([108, 117, 126, 135, 144], [103, 111, 119, 127, 135], [0, 1, 2, 3, 4]))
+expect("... the mouse on the last: lit", s["lit"].strip(), "Abandon the Quest")
 print("all ok" if not fails else f"FAILS: {fails}")
 sys.exit(1 if fails else 0)

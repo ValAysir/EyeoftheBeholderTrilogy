@@ -2955,3 +2955,12 @@ Only the enhanced looks: the original graphics are as they were.
 - The title's picture has the menu's lines PAINTED IN, and EOB3 prints the same letters over them. With the common
   fonts the painted ones are taken out first (Composer._without_lines: EOB3's own glyphs, filled from round them).
 - The journal always opens on Quests (it kept the last tab); a new game tells of its first quest.
+
+### EOB3's title redrawn (2027-01-01, the user's picture: hires/eob3/ui/menu_shapes.png; tests/test_eob3_camp_pages)
+
+- No menu lines painted in it, so Composer._without_lines is left for when there's no such picture. Its panel is taller:
+  the five lines are shown at y 108, 9 apart (EOB3's: 103, 8 apart, fixed in its program); Composer.to_theirs puts the
+  mouse back on EOB3's line, Host._pointer_at draws the pointer where the mouse is.
+- The file is 1920x1088: 1080 and 8 rows of filling (a strip along the foot). Such a picture's last 8 rows aren't used.
+- EOB3's own places for the mouse on the title are 4 dots below its words (windows at 107 + 8n, words at 103 + 8n), so the
+  line above the pointer lit up. With the redrawn title each line answers where it shows; else it's as EOB3 has it.

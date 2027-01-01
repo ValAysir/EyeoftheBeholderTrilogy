@@ -124,6 +124,7 @@ class Host:
         from aesop import rest3
         self.rest = rest3.Rest3(self)          # (our addition) Rest Until Healed
         from aesop import camp3
+        self._mouse_seen = None
         self.camp = camp3.Camp3(self)          # (our addition) the camp's menu in pages
         self.god = False
         self.smooth_moves = False
@@ -1141,6 +1142,7 @@ class Host:
             self.mouse_pos = (int(pos[0]), int(pos[1]))
             self.runtime.screen.dirty = True
         at = self._logical(pos)
+        self._mouse_seen = self._logical_at(pos)       # (where it looks to be: the title's lines are moved)
         if self.journal.mouse(kind, at, button):       # (our addition: the journal's page)
             return
         if self.camp.mouse(kind, at, button):          # (our addition: the camp's menu)
@@ -2057,6 +2059,8 @@ class Host:
                 return int(x) - 4, int(y) - 4          # (over the slot, its corner still showing)
             if screen == "dungeon":
                 return self.PAD_ITEM_AT
+        if not self._pad_visible and self._mouse_seen is not None and self.hires is not None and self.hires.title_art():
+            return self._mouse_seen
         return self.runtime.events.pointer()
 
     def _draw_wide_pointer(self, scr) -> None:

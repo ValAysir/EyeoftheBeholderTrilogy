@@ -33,6 +33,7 @@ shows, wherever the player has made one.
 """
 from __future__ import annotations
 
+import copy
 from pathlib import Path
 
 W, H = 320, 200
@@ -62,6 +63,11 @@ BOOK_CHOSEN, BOOK_REST = 4, 10                   # (the chosen tab's number; the
 # _stone_ui) says which are up and where the menu's lines are; each choice gets a button.
 CAMP_AREA, TALK_AREA = (0, 0, 176, 120), (0, 119, 320, 81)
 CAMP_ART, TALK_ART, BUTTON_ART = ("ui/layout/window", 0.06), ("ui/layout/npc_box", 0.06), ("ui/layout/button", 0.08)
+PADDED = 1920, 1088
+# The title redrawn without its menu's lines (ui/menu_shapes): EOB3 prints them from y 103, 8 apart; on
+# the redrawn panel they're centred. Ours only on show: a click's put back where EOB3 has the line.
+TITLE_ART, TITLE_LINES, TITLE_OURS, TITLE_X = "Menu shapes", (103, 8, 5), (108, 9), (70, 248)
+TITLE_HITS = 107                                   # (EOB3's own places for the mouse: 4 below its words)
 CHOSEN, PLAIN, TITLE = (255, 85, 85), (255, 255, 255), (85, 255, 255)
 HATCH = 10                                        # (EOB3's hatching: every other pixel in this colour)
 HATCHED = [(dx, dy, w, h) for dx, dy, w, h in ((33, 10, 31, 16), (33, 26, 31, 16), (2, 2, 62, 7))]  # (of a box)
@@ -333,6 +339,8 @@ class Replacements:
             if img is None and path is not None:
                 try:
                     img = pg.image.load(str(path)).convert_alpha()
+                    if img.get_size() == PADDED:      # (a 1080 picture filled up to 16s: not its last rows)
+                        img = img.subsurface((0, 0, 1920, 1080)).copy()
                 except Exception as exc:              # noqa: BLE001 (a bad file: EOB3's own picture)
                     print(f"[eob3] replacement picture {path}: {exc}")
                     img = False
@@ -472,8 +480,13 @@ class Composer:
             self._journal(ui["journal"])
             return
         if ui.get("title"):                                    # (the title's menu: a line on its own middle)
+            art = self.title_art()
+            self._runs = [copy.copy(r) for r in self._runs]    # (the screen's own stay where they are)
             for r in self._runs:
                 self._style[id(r)] = (tuple(self._palette[r.fg])[:3], (r.x0 + r.x1) / 2, r.x1 - r.x0, False)
+                line, off = divmod(r.y - TITLE_LINES[0], TITLE_LINES[1])
+                if art and not off and 0 <= line < TITLE_LINES[2]:
+                    r.y = TITLE_OURS[0] + line * TITLE_OURS[1]
         if not (ui.get("camp") or ui.get("talk")) or not self.pages_ready():
             return
         areas = []
@@ -865,7 +878,13 @@ class Composer:
     QUIVER = (234, 57, 253, 73)                   # EOB3's quiver: right of the art's
 
     def to_theirs(self, at):
-        """A place clicked on the stone page -> EOB3's: the art's quiver is a little to the left."""
+        """A place clicked on the stone page -> EOB3's: the art's quiver is a little to the left. On the
+        redrawn title: the line ours shows there -> where EOB3 has it."""
+        if at is not None and self.title_art() and TITLE_X[0] <= at[0] <= TITLE_X[1]:
+            line = (at[1] - TITLE_OURS[0] + 1) // TITLE_OURS[1]
+            if 0 <= line < TITLE_LINES[2]:
+                return at[0], TITLE_HITS + line * TITLE_LINES[1] + 3
+            return at if at[1] < TITLE_LINES[0] - 3 or at[1] > 155 else (at[0], TITLE_LINES[0] - 6)
         if at is not None and self._words and self.ui.get("talk") and at[1] >= TALK_AREA[1]:
             return next((to for (x, y, w, h), to in self.spots if x <= at[0] < x + w and y <= at[1] < y + h),
                         (at[0], TALK_AREA[1] + 1))        # (a reply's button; elsewhere: none of them)
@@ -960,7 +979,7 @@ class Composer:
 
     def base(self, pixels):
         """The frame to put on the canvas: `pixels` without the icons drawn over by a redraw."""
-        if self.ui.get("title") and self._runs:
+        if self.ui.get("title") and self._runs and not self.title_art():
             pixels = self._without_lines(pixels)
         if not self._icons:
             return pixels
@@ -970,6 +989,13 @@ class Composer:
                 if self._real_owner[p] == sid:
                     out[p] = self._under[p]
         return out
+
+    def title_art(self) -> bool:
+        """The title is up, and its picture redrawn."""
+        if not self.ui.get("title"):
+            return False
+        num = self.reps.res.find(TITLE_ART)
+        return num is not None and self.reps.path(num, 0) is not None
 
     def _without_lines(self, pixels):
         """The title's picture has its menu's lines painted in, and EOB3 prints the same letters over
