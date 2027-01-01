@@ -3065,3 +3065,9 @@ Only the enhanced looks: the original graphics are as they were.
 - They don't heal, eat or learn spells while they wait (no heartbeat). Drop Character is EOB3's: gone for good.
 - EOB3 offers each ally once: one declined in the talk is still lost.
 - Without EOB2's folder the screen can't be drawn: the line says so, and a seventh joins EOB3's way (somebody dismissed).
+
+### Launcher: the games' folders (2027-01-01; launcher.py; tests/test_launcher_run)
+
+- (our fix) Browse for EOB3's folder stopped the program (it asked for the Amiga sound's tables; EOB3 has none).
+- (our fix) A folder is looked for near the program for each game as it's chosen, not only the one the launcher opens with.
+- (our fix) A folder chosen is remembered at once, not only with Play. Source and EOB.exe have their own saves/settings.json.

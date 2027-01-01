@@ -83,7 +83,7 @@ def find_data_dir(hint=None, game_id: str | None = None) -> str | None:
         for dirpath, dirnames, filenames in os.walk(root):
             if len(Path(dirpath).parts) - base_depth >= 4:
                 dirnames[:] = []
-            dirnames[:] = [d for d in dirnames if not d.startswith(".") and d not in ("__pycache__", "saves")]
+            dirnames[:] = [d for d in dirnames if not d.startswith(".") and d not in ("__pycache__", "saves", "hires", "build")]
             if any(f.upper() == game.marker_file for f in filenames) and game.recognise(Path(dirpath)):
                 return dirpath
     return None
@@ -294,6 +294,10 @@ class Launcher:
         if lv != "start" and not (isinstance(lv, int) and 1 <= lv <= games.current().num_levels):
             self.cfg["start_level"] = "start"
         if self.status is not None:
+            found = find_data_dir(self.data_dir(), game_id)      # (our fix: only the first game's used to be looked for)
+            if found and found != self.data_dir():
+                self._keep_dir(game_id, found)
+                settings.remember_data_dir(game_id, found)       # (the search is slow: once)
             self.amiga_ok, self.latest, self.original_ok = self.status(game_id, self.cfg)
             self._fit_sound()
             if games.current().engine != "aesop" and not self._start_ok(self.cfg.get("start")):
@@ -522,14 +526,21 @@ class Launcher:
             d.top = launcher_layout.clamp_top(d.top + (1 if ev.key == "down" else -1), n)
         return None
 
+    def _keep_dir(self, game_id: str, path) -> None:
+        self.cfg["data_dirs"] = dict(self.cfg.get("data_dirs") or {}, **{game_id: str(path)})
+        if game_id == "eob1":
+            self.cfg["data_dir"] = str(path)              # (kept for older versions)
+
     def set_data_dir(self, path) -> bool:
         """The chosen game's folder - only if it really is that game's (trilogy build)."""
         if valid_data_dir(path):
             game_id = self.cfg["game"]
-            self.cfg["data_dirs"] = dict(self.cfg.get("data_dirs") or {}, **{game_id: str(path)})
-            if game_id == "eob1":
-                self.cfg["data_dir"] = str(path)          # (kept for older versions)
+            self._keep_dir(game_id, path)
             self.message = ""
+            if self.status is not None:                   # (our fix: as choose_game - EOB3 has no Amiga sound to ask for)
+                settings.remember_data_dir(game_id, str(path))      # (at once, not only with Play)
+                self.amiga_ok, self.latest, self.original_ok = self.status(game_id, self.cfg)
+                self._fit_sound()
             return True
         self.message = S_BAD_DIR.format(games.current().short)
         return False
@@ -695,8 +706,6 @@ def run(cfg: dict) -> dict | None:
     except Exception:
         modes = []
     modes = list(dict.fromkeys(tuple(m) for m in modes))[:10]
-    import amiga
-
     status = game_status
     amiga_ok, latest, original_ok = status(game_id, cfg)
     ui = Launcher(cfg, desktop, modes, amiga_ok=amiga_ok, latest=latest, original_ok=original_ok,
@@ -736,9 +745,6 @@ def run(cfg: dict) -> dict | None:
                 if chosen is False:
                     ui.editing = str(ui.data_dir() or "")
                 elif chosen:
-                    if ui.set_data_dir(chosen):
-                        reader = lambda n: read_amiga_file(chosen, n)
-                        ui.amiga_ok = amiga.AmigaSound.available(reader)
-                        ui.original_ok = read_game_file(chosen, "EOBDATA.SAV") is not None
+                    ui.set_data_dir(chosen)
         view_ui.draw(ui, canvas)
         _present(pygame, screen, canvas, view)

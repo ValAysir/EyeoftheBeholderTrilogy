@@ -40,6 +40,7 @@ def expect(label, got, want):
 
 # choose_game asks status() for the new game, with the launcher's own settings
 asked = []
+launcher.find_data_dir = lambda hint=None, game_id=None: hint             # (only the folders given)
 ui = launcher.Launcher(dict(settings.DEFAULTS, data_dir=DATA, data_dirs={"eob2": "X"}, sound="amiga"), status=lambda g, c: (
     asked.append((g, settings.data_dir_for(c, g))) or (False, (3, "SAVED"), False)))
 ui.choose_game("eob2")

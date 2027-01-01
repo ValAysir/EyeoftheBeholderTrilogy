@@ -65,6 +65,32 @@ if DATA3:
         launcher.find_data_dir = real_find
 
 # first run: no folder anywhere -> the page that asks
+if DATA2 and DATA3:                 # Browse for each game (EOB3 has no Amiga sound: it stopped here), kept without Play
+    import json
+    real_browse, real_find = launcher.browse_folder, launcher.find_data_dir
+    for gid, folder in (("eob2", DATA2), ("eob3", DATA3)):
+        settings.FILE.unlink(missing_ok=True)
+        launcher.browse_folder = lambda initial=None, folder=folder: folder
+        launcher.find_data_dir = lambda hint=None, game_id=None: hint or "nowhere"
+        real_send, sent = launcher.Launcher.send, []
+        launcher.Launcher.send = lambda self, ev: real_send(self, ev) if sent else sent.append(1) or "browse"
+        try:
+            undo = quit_after(pygame, 20, [pygame.event.Event(pygame.KEYDOWN, key=pygame.K_LEFT, unicode="", mod=0)])
+            res = launcher.run(dict(settings.DEFAULTS, game=gid, data_dirs={}))
+            undo()
+        finally:
+            launcher.browse_folder, launcher.find_data_dir, launcher.Launcher.send = real_browse, real_find, real_send
+        kept = json.loads(settings.FILE.read_text()) if settings.FILE.exists() else {}
+        expect(f"{gid}: its folder chosen, the window closed: remembered", (res, kept.get("data_dirs")), (None, {gid: folder}))
+    launcher.find_data_dir = lambda hint=None, game_id=None: hint or {"eob2": DATA2, "eob3": DATA3}.get(game_id)
+    try:
+        ui = launcher.Launcher({"game": "eob1", "data_dirs": {"eob1": DATA}, "data_dir": DATA, "sound": "adlib"}, status=launcher.game_status)
+        ui.choose_game("eob2"); ui.choose_game("eob3")
+        expect("another game chosen: its folder found too", ui.cfg["data_dirs"], {"eob1": DATA, "eob2": DATA2, "eob3": DATA3})
+    finally:
+        launcher.find_data_dir = real_find
+    games.select("eob1")
+
 import launcher_ui
 real_find = launcher.find_data_dir
 launcher.find_data_dir = lambda hint=None, game_id=None: None
