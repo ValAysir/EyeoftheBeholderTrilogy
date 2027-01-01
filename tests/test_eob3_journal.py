@@ -131,20 +131,20 @@ def key(at, *names):
     return [(at + 6 * i, ("key", n)) for i, n in enumerate(names)]
 
 
-CAMP, DOWN5 = key(110, "c"), key(130, "down", "down", "down", "down", "down")
+CAMP, DOWN6 = key(110, "c"), key(130, "down", "down", "down", "down", "down", "down")
 # --- the menu and the page, by key ---
-s = play(CAMP + DOWN5 + key(170, "return") + key(200, "right") + key(220, "right") + key(240, "escape")
+s = play(CAMP + DOWN6 + key(170, "return") + key(200, "right") + key(220, "right") + key(240, "escape")
          + key(260, "down", "down", "down", "return") + [(330, ("close",))],
          {100: calm, 162: look("menu"), 190: look("page"), 210: look("side"), 230: look("log"), 250: look("shut"),
           310: look("out")})
-expect("the camp's menu: nine lines, the journal after Scribe Scroll", (s["menu"]["menu"], "Journal" in s["menu"]["words"]),
-       ((9, 5), True))
+expect("the camp's menu: ten lines, the journal after Organise Party", (s["menu"]["menu"], "Journal" in s["menu"]["words"]),
+       ((10, 6), True))
 expect("Enter: the page, on the quests", (s["page"]["open"], s["page"]["tab"], "The Harper's Summons" in s["page"]["words"],
                                           "Rest" in s["page"]["words"]), (True, 0, True, False))
 expect("right: the side quests, the log", (s["side"]["tab"], s["log"]["tab"], any("Restoring" in w for w in s["log"]["words"])),
        (1, 2, True))
 expect("Escape: the camp's menu again, on the journal's line", (s["shut"]["open"], s["shut"]["menu"], s["shut"]["screen"]),
-       (False, (9, 5), "menu"))
+       (False, (10, 6), "menu"))
 expect("three lines further down, Break Camp still breaks it", s["out"]["screen"], "dungeon")
 
 
@@ -161,10 +161,10 @@ def pad(at, name):
     return [(at, ("pad", "button", name)), (at + 4, ("pad", "button_up", name))]
 
 
-s = play(CAMP + DOWN5 + key(170, "return") + [(300, ("close",))],
+s = play(CAMP + DOWN6 + key(170, "return") + [(300, ("close",))],
          {100: calm, 190: click(journal3.TABS[1][1]), 210: look("tab"), 220: click(journal3.EXIT[1]), 240: look("exit")})
 expect("a click on a tab, and on Exit", (s["tab"]["tab"], s["exit"]["open"], s["exit"]["screen"]), (1, False, "menu"))
-s = play(CAMP + [e for i in range(5) for e in pad(120 + 8 * i, "dpad_down")] + pad(165, "a") + pad(190, "dpad_right")
+s = play(CAMP + [e for i in range(6) for e in pad(114 + 8 * i, "dpad_down")] + pad(165, "a") + pad(190, "dpad_right")
          + pad(220, "b") + [(300, ("close",))],
          {100: calm, 185: look("page"), 210: look("tab"), 250: look("shut")})
 expect("the controller: A opens, right turns, B shuts the page only",
@@ -229,7 +229,7 @@ s = play([(300, ("close",))], {200: look("again")}, fresh=False, start="last")
 expect("... and there when it's loaded", ("sorrows" in s["again"]["events"], "drawers" in s["again"]["side"]), (True, True))
 
 # --- EOB3's own look ---
-s = play(CAMP + DOWN5 + key(170, "return") + [(230, ("close",))],
+s = play(CAMP + DOWN6 + key(170, "return") + [(230, ("close",))],
          {100: calm, 160: lambda h: SEEN.__setitem__("menu", h.canvas.copy()),
           200: lambda h: SEEN.__setitem__("page", (h.journal.open, h.canvas.copy()))}, graphics="original", layout="original")
 a, b = s["menu"], s["page"][1]

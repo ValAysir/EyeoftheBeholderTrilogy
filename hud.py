@@ -561,7 +561,7 @@ def face_shape(hud, portrait: int, alt: str = ""):
         i = -(portrait + 1)
         return hud.npc_portraits[i] if i < len(hud.npc_portraits) else None
     if portrait >= len(hud.portraits):
-        return None
+        return getattr(hud, "extra_faces", {}).get(portrait)        # (our addition: EOB3's own, aesop.organise3)
     base = hud.portraits[portrait]
     if not alt or base.key is None:             # (no redrawn names - Original / Sega CD portraits: no extras)
         return base

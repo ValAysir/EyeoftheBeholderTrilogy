@@ -91,7 +91,7 @@ def look(name):
 CAMP = [(110, ("key", "c"))]
 D = "down"
 for layout, graphics in (("wide", "enhanced_smooth"), ("original", "original")):
-    s = run("prefs", CAMP + keys(130, D, D, D, D, D, D, "return") + keys(180, "return", D, "return", D, "left", D)
+    s = run("prefs", CAMP + keys(124, D, D, D, D, D, D, D, "return") + keys(180, "return", D, "return", D, "left", D)
             + keys(210, "return", D, "return", D, "return", D, "return", D, "return", D, "return", D, "return") + keys(282, "escape")
             + keys(300, "escape"),
             {100: calm, 172: look("prefs"), 276: look("changed"), 292: look("back"), 320: look("out")}, layout, graphics)
@@ -104,11 +104,11 @@ for layout, graphics in (("wide", "enhanced_smooth"), ("original", "original")):
     expect("... and in force", [s["changed"][k] for k in ("percent", "effects", "smooth", "god")], [0, False, True, True])
     expect("... kept in the settings, but god mode", KEPT, {"tunes": False, "effects": False, "music_volume": 90, "combat_log": False, "hit_effects": True,
                                                               "rumble": False, "buttons": "playstation", "smooth_moves": True})
-    expect("Esc: back on the camp's own page, its line", (s["back"]["page"], s["back"]["line"]), ("camp", 6))
+    expect("Esc: back on the camp's own page, its line", (s["back"]["page"], s["back"]["line"]), ("camp", 7))
     expect("Esc again: the camp broken", s["out"]["screen"], "dungeon")
     KEPT.clear()
 
-s = run("options", CAMP + [e for i in range(7) for e in press(116 + 6 * i, "dpad_down")] + press(160, "a") + press(180, "a")
+s = run("options", CAMP + [e for i in range(8) for e in press(112 + 6 * i, "dpad_down")] + press(160, "a") + press(180, "a")
         + press(210, "dpad_left") + press(230, "b") + press(260, "b") + press(290, "b"),
         {100: calm, 102: lambda h: (h.saves3.save(saves3.QUICK), h.saves3.save(saves3.AUTO)), 170: look("options"),
          200: look("list"), 222: look("quick"), 250: look("again"), 280: look("camp"), 310: look("out")})

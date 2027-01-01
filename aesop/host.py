@@ -126,6 +126,9 @@ class Host:
         self.saves3 = saves3.Saves3(self)      # (our addition) quick save, autosave
         from aesop import thrown3
         self.thrown = thrown3.Thrown(self)     # (our addition) thrown items come back
+        self.bench: list = []                  # (our addition) who waits while six go on (aesop.organise3)
+        self._organise_on = None
+        self.eob2_npc_faces = False            # (run(): its portraits 44-49 are EOB2's joined characters)
         self.freed3: list = []                 # (rules3) stuck buttons and levers paid for: [level, object]
         from aesop import rest3
         self.rest = rest3.Rest3(self)          # (our addition) Rest Until Healed
@@ -526,6 +529,22 @@ class Host:
         return self.eye_res.parent if self.eye_res is not None else None
 
     @contextlib.contextmanager
+    def standing_still(self):
+        """(our addition) A screen of ours over the running game: its clock stands meanwhile, and nothing that was
+        held when it came up is held after."""
+        t0 = time.monotonic()
+        try:
+            yield
+        finally:
+            gone = time.monotonic() - t0
+            self._start += gone
+            self._next += gone
+            self._left = self._right = False
+            self.pad.release_all()
+            self.pad_map.pressed = False
+            self.runtime.screen.dirty = True
+
+    @contextlib.contextmanager
     def _classic(self):
         """(E3-8b) Our EOB2 screens and the films draw at 320x200 x scale: the wide layout's
         canvas swapped for that while they run."""
@@ -801,7 +820,8 @@ class Host:
         if self.save_dir is not None:                   # (E3-8d) the gambits beside the slot
             savefiles.save_gambits(self.save_dir, slot, self.gambit_state)
             savefiles.save_automap(self.save_dir, slot, self.walked.to_json())   # (step 109)
-            savefiles.save_returning(self.save_dir, slot, {**self.thrown.to_json(), "freed": self.freed3, "faces": self.face_alts})
+            savefiles.save_returning(self.save_dir, slot, {**self.thrown.to_json(), "freed": self.freed3, "faces": self.face_alts,
+                                                            "bench": self.bench})
             savefiles.save_journal(self.save_dir, slot, self.journal.data.to_json())
 
     def _restored(self, slot: int) -> None:
@@ -819,6 +839,8 @@ class Host:
         self.freed3 = [v for v in freed if isinstance(v, list)] if isinstance(freed, list) else []
         from aesop import faces3
         self.face_alts = faces3.from_json(kept.pop("faces", None))
+        bench = kept.pop("bench", None)
+        self.bench = [o for o in bench if isinstance(o, int)] if isinstance(bench, list) else []
         self.thrown.restore(kept)
         if slot >= 1 and self.save_dir is not None:
             self.walked = automap3.Walked.from_json(savefiles.load_automap(self.save_dir, slot))
@@ -1360,6 +1382,8 @@ class Host:
         self._sweep_tick()
         self.rest.install()
         self.camp.install()
+        from aesop import organise3
+        organise3.install(self)
         from aesop import acts3
         acts3.install(self)
         self.log3.install()
@@ -2551,6 +2575,7 @@ def run(data_dir=None, input_script=None, window=None, fullscreen=None, max_rela
     graphics = graphics or "original"
     h.god = god
     h.graphics = graphics
+    h.eob2_npc_faces = bool(npc_faces)
     h.smooth_moves = bool(smooth)             # (step 107) Movement: Smooth - the view slides by depth
     if graphics in ("enhanced", "enhanced_smooth", "enhanced_ui"):   # (E3-8c) View → Enhanced (UI)
         import hud

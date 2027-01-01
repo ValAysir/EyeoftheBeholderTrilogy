@@ -3053,3 +3053,15 @@ Only the enhanced looks: the original graphics are as they were.
 - EOB1/2 draw it after the frame (ClassicRenderer.draw_hits, from the main loop), the view's frame back on top.
 - (our fix) EOB2's red and green splats (THROWN.CPS at y 72, 96; EOB1's 144, 168) were blank in the original graphics.
 - Ten Preferences lines (Amiga sounds there): 11 apart, not 12, to end above Exit.
+
+### EOB3: Organise Party (2027-01-01; aesop/organise3; tests/test_eob3_organise)
+
+- The user's idea: recruit everybody (ten at most: the four and six who join), six go on, the others wait. Camp: "Organise
+  Party" after Scribe Scroll (ten lines now). The screen is transfer.TransferView's, for ten: six at most, four at least, one alive.
+- Who waits: `Host.bench`, PC object ids, beside each save (THROWN_nn.json "bench"). EOB3 itself knows them as not in the
+  party (PC_num 255, not in the kernel's `player`) - so all they own, spells, gambits (by object) stay with the object.
+- `PC "join party"` with six in it: to the bench, and the screen at once - no Cancel, exactly six. Fewer than six: EOB3's own.
+- `kernel "experience"`: shared among the six as ever; then each living one who waits gets half a member's part, on top.
+- They don't heal, eat or learn spells while they wait (no heartbeat). Drop Character is EOB3's: gone for good.
+- EOB3 offers each ally once: one declined in the talk is still lost.
+- Without EOB2's folder the screen can't be drawn: the line says so, and a seventh joins EOB3's way (somebody dismissed).

@@ -33,14 +33,14 @@ SMALL, HEAD = "6x8 font", "Ornate font"
 OURS = 0x7E10                                    # (string numbers EYE.RES doesn't have: a page's lines)
 HEAD_WINDOW, HEAD_BOX, HEAD_COLOUR = 98, (4, 4, 171, 13), 144
 TOP, PITCH, FOOT = 17, 12, 106                   # the first line, from line to line, the last at most
-HEALED, SPELLS, JOURNAL, BACK = "healed", "spells", "journal", "back"
+HEALED, SPELLS, JOURNAL, BACK, ORGANISE = "healed", "spells", "journal", "back", "organise"
 MAIN, PREFS, OPTIONS = "camp", "prefs", "options"
 TITLE = {MAIN: "Camp", PREFS: "Preferences", OPTIONS: "Game Options"}
 # a line: (its words or the name of what tells them, what it does: EOB3's own line, a page, or ours)
 PRAY, MEMORIZE, SCRIBE, DROP, BREAK, SAVE, LOAD, SOUNDS, NUMBERS, QUIT = 1, 2, 3, 4, 5, 6, 7, 8, 9, 10
 PAGES = {
     MAIN: (("Rest", SPELLS), ("Rest Until Healed", HEALED), ("Pray for Spells", PRAY), ("Memorize Spells", MEMORIZE),
-           ("Scribe Scroll", SCRIBE), (journal3.S_JOURNAL, JOURNAL), ("Preferences", PREFS), ("Game Options", OPTIONS),
+           ("Scribe Scroll", SCRIBE), ("Organise Party", ORGANISE), (journal3.S_JOURNAL, JOURNAL), ("Preferences", PREFS), ("Game Options", OPTIONS),
            ("Break Camp", BREAK)),
     PREFS: (("numbers", NUMBERS), ("tunes", "tunes"), ("volume", "volume"), ("sounds", "sounds"), ("combat log", "combat log"),
             ("hit effects", "hit effects"),
@@ -221,6 +221,11 @@ class Camp3:
             self.turn(index, MAIN if does == BACK else does)
         elif does == JOURNAL:
             h.journal.show()
+            self._refocus(index)
+        elif does == ORGANISE:
+            del S
+            from aesop import organise3
+            organise3.organise(h)
             self._refocus(index)
         elif does in (HEALED, SPELLS) or isinstance(does, int):
             self._hand_back(S, does if isinstance(does, int) else 0)
