@@ -24,8 +24,7 @@ named "... door", an item's descends from "items" (a carried one has x, y 255).
 
 Drawn as EOB1/2's (renderer._automap / _draw_minimap): the squares walked on (or the whole
 level), the walls round them, doors, items on the floor light blue, the party's triangle and,
-in the wide map box, the facing as a letter. No "something to do" marks: EOB1/2's come from
-decoding their own level scripts.
+in the wide map box, the facing as a letter; what's left to do blue, with an item there purple (todo3).
 """
 from __future__ import annotations
 
@@ -176,10 +175,11 @@ class Walked:
         return w
 
 
-def draw(pg, surface, rect, level_map: bytes, marks: dict, walked, pose, cell: int, clip=None) -> None:
+def draw(pg, surface, rect, level_map: bytes, marks: dict, walked, pose, cell: int, clip=None,
+         todo=()) -> None:
     """The map round the party in `rect` (x, y, w, h) of `surface`, `cell` pixels a square,
     the party in the middle. `walked`: (Walked, level) to show only those squares, or None
-    for the whole level."""
+    for the whole level. `todo`: the squares with something left to do."""
     import renderer as R
     if len(level_map) < 1024 or pose is None:
         return
@@ -209,7 +209,7 @@ def draw(pg, surface, rect, level_map: bytes, marks: dict, walked, pose, cell: i
                 surface.fill(R.MAP_SOLID, (rx, ry, cell, cell))
                 continue
             mark = marks.get(b, 0)
-            surface.fill(R.MAP_MARK_COLOURS[1] if mark == ITEM else R.MAP_OPEN, (rx, ry, cell, cell))
+            surface.fill(R.MAP_MARK_COLOURS.get((mark == ITEM) + 2 * (b in todo), R.MAP_OPEN), (rx, ry, cell, cell))
             for side, (dx, dy) in enumerate(DELTAS):
                 if solid(bx + dx, by + dy):
                     r = {0: (rx, ry, cell, line), 1: (rx + cell - line, ry, line, cell),

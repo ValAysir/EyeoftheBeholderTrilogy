@@ -296,8 +296,8 @@ expect("level 13's locks can be picked", SEEN["kinds 13"], [("temple copper lock
 expect("a click, a roll of 2: failed", SEEN["failed"], (0, False, ["You fail to pick the lock."]))
 state, door, lines = SEEN["picked"]
 expect("a click, a roll of 1: picked, the door open", (state, door, lines[:1]), (1, True, ["The lock has been picked!"]))
-expect("... experience, 60 a level shared by four", (lines[1:], SEEN["xp"][2] > SEEN["xp"][1] == SEEN["xp"][0]),
-       (["Each gains 195 xp."], True))
+expect("... experience, 200 a level shared by four", (lines[1:], SEEN["xp"][2] > SEEN["xp"][1] == SEEN["xp"][0]),
+       (["Each gains 650 xp."], True))
 expect("... the tools whole", SEEN["whole"], True)
 s = SEEN["said"]
 key = "Like most locks, this one requires a key."

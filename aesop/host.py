@@ -167,6 +167,7 @@ class Host:
         self.chat = None                       # (step 106) (party box, quote, ms left): the chat box
         from aesop import automap3
         self.walked = automap3.Walked()        # (step 109) the automap's squares walked, per level
+        self.map_todo: set = set()             # (our addition) ... the squares with something left to do
         self._map_things = (None, 0, {})       # ... (level, frame read, {block: DOOR | ITEM})
         self._chat_seen = ""                   # ... the line last shown
         self._chat_box = None                  # ... an aesop.chat3.ChatBox, once drawn
@@ -1022,6 +1023,11 @@ class Host:
         if lv != pose[0] or self.frames - at >= 15:            # (the things read twice a second)
             things = automap3.things(self.runtime, pose[0])
             self._map_things = (pose[0], self.frames, things)
+            from aesop import todo3
+            try:
+                self.map_todo = todo3.blocks(self.runtime, pose[0], m, things, self.walked, self.journal.data.events)
+            except (KeyError, IndexError, TypeError):
+                self.map_todo = set()                          # (a level still being set up)
         return m, things, pose
 
     def _map_draw_wide(self) -> None:
@@ -1037,7 +1043,7 @@ class Host:
         pad = max(1, round(6 * k))
         inner = (x + pad, y + pad, w - 2 * pad, h - 2 * pad)
         automap3.draw(self.pg, self.canvas, inner, m, things, (self.walked, pose[0]), pose,
-                      max(4, round(W.MAP_CELL * k)))
+                      max(4, round(W.MAP_CELL * k)), todo=self.map_todo)
         ch = automap3.FACING_LETTERS[pose[3] & 3]
         size = max(8, round(8 * 7 * k))                # (EOB1/2's FONT8 at COMPASS_SCALE 7)
         pics = self.__dict__.setdefault("_map_letters", {})
@@ -1074,7 +1080,8 @@ class Host:
             from aesop import automap3
             m, things, pose = got
             walked = (self.walked, pose[0]) if self.map_panel == "auto" else None
-            automap3.draw(pg, panel, (12, 8, R.PANEL_W, R.PANEL_W), m, things, walked, pose, R.MAP_CELL)
+            automap3.draw(pg, panel, (12, 8, R.PANEL_W, R.PANEL_W), m, things, walked, pose, R.MAP_CELL,
+                          todo=self.map_todo)
             pg.draw.rect(panel, R.EDGE, (11, 7, R.PANEL_W + 2, R.PANEL_W + 2), 1)
             font = self._map_font(18, plain=True)
             if font is not None:

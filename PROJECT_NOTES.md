@@ -3008,10 +3008,25 @@ Only the enhanced looks: the original graphics are as they were.
   "key used". Our click must "clear feature list" and "update" the lock as theirs does, or it can't be clicked again.
 - `METAL`: the key kinds ("report" 2006) that can be picked: gold 4, iron 5, silver 7, brass 8, copper 9 - 11 of 28
   locks. Not holy 0, crystal 1, fire 2, frost 3, nor "keyhole"s sharing a square (the mage guild's four).
-- **Experience**: game.XP_PICK_LOCK / XP_FORCE_DOOR x the level's number, by the kernel's "experience". No doors to force in
+- **Experience**: a lock picked 200 (rules3.XP_PICK_LOCK; EOB1/2's is 60), a thing freed XP_FORCE_DOOR (30), x the level's number, by the kernel's "experience". No doors to force in
   EOB3: a stuck button or lever freed counts. Once each: `Host.freed3`, in RETURNING_xx.json as "freed".
 - **Bows, slings**: arrows are 1d6 and rocks 1d4 in EOB3 already (the launcher's dice in EOB1/2); the launcher's bonus
   is added to "weapon damage" (EOB2's Bow +1, Sling +1 come over), and to iteminfo3's pages.
 - **do_ice** ported: `Host.vortex` (magic.Vortex), for cone of cold (40), death spell (50), acid storm (60). The script
   waits for it (pump). "vortex effect" clears the view first: drawn again under it.
 - Ice storm, the cone's freezing and the acid arrow's burn were done already (spells3, 2026-12-21).
+
+### EOB3: "something left to do" on the map (2027-01-01; aesop/todo3, games/eob3/map_todo; tests/test_eob3_todo)
+
+- EOB1/2's colours (blue; purple with an item on the floor): `Host.map_todo`, looked at with the map's things twice a second
+  (5 ms). Once the party has been beside it; a thing in a wall marks the square it's seen from (statics 5: 1 N, 2 E,
+  4 S, 8 W); nothing behind a secret wall, in a drawer or carried.
+- Locks at state 0 and the door whose W:lock_num they are; `STUCK`: the four buttons and levers stuck from the start
+  (flag 32768 at first - scripts stop others for good once they've worked).
+- `map_todo.PUZZLES`, from reading each level's "feature clicked", "lever thrown", "item placed in niche" ...: solved by a
+  feature's flags, the level's own bytes, the journal's facts, or the party having stood past it. Nothing of it is saved.
+  Levels 3 and 4 have none (trees to cut: not marked).
+- Key items: every key (not once all the level's locks of its kind are open), `KEY_CLASSES`, `KEY_ITEMS`; not those a solved
+  puzzle was for, nor one lying where it belongs.
+- Level 13's (16, 16) is the Heroes' Feast: a scene covers the map.
+- A lock picked: 200 x the level in EOB3 (the user's wish; was 60).

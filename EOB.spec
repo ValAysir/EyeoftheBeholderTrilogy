@@ -22,7 +22,7 @@ MODULES = [
     "aesop.font", "aesop.screen", "aesop.events", "aesop.runtime", "aesop.host",       # (E3-2)
     "aesop.savefiles", "aesop.eye", "aesop.headless",                                  # (E3-3)
     "aesop.sound", "aesop.xmidi", "aesop.miles_adlib", "aesop.music", "aesop.transfer", "eob3_party", "aesop.gff", "aesop.acf", "aesop.cine", "eob3_pad", "aesop.wide",                  # (E3-5)
-    "aesop.god", "aesop.saves3", "aesop.thrown3", "aesop.rest3", "aesop.camp3", "aesop.log3", "aesop.iteminfo3", "aesop.status3", "aesop.rules3", "aesop.journal3", "aesop.tracks3", "aesop.flash3", "aesop.story3", "aesop.story3_text", "aesop.hires", "export_eob3",                                         # (E3-8c)
+    "aesop.god", "aesop.saves3", "aesop.thrown3", "aesop.rest3", "aesop.camp3", "aesop.log3", "aesop.iteminfo3", "aesop.status3", "aesop.rules3", "aesop.todo3", "games.eob3.map_todo", "aesop.journal3", "aesop.tracks3", "aesop.flash3", "aesop.story3", "aesop.story3_text", "aesop.hires", "export_eob3",                                         # (E3-8c)
     "aesop.party3", "aesop.acts3", "aesop.gambits3", "aesop.gambits_page",            # (E3-8d)
     "aesop.reach3",                                                                    # (step 105)
     "aesop.chat3",                                                                     # (step 106)

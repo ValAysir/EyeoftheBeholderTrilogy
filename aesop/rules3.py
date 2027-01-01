@@ -22,8 +22,8 @@ aesop.rules3 - (our addition, as EOB1/2's) locks picked, experience for it, and 
   and a line for failing that nothing uses: in the original they only free stuck buttons and levers.)
 - Which locks: those of plain metal keys (brass, copper, silver, gold, iron). Not the holy, crystal, fire and frost
   ones, nor the four keyholes side by side in the mage guild: "This lock cannot be picked."
-- Experience for a lock picked, and for a stuck button or lever freed (EOB3 has no doors to force): EOB1/2's
-  (game.XP_PICK_LOCK, XP_FORCE_DOOR times the level's number), shared by the party. Each once.
+- Experience for a lock picked (XP_PICK_LOCK) and for a stuck button or lever freed (EOB3 has no doors to force:
+  EOB1/2's XP_FORCE_DOOR), times the level's number, shared by the party. Each once.
 - What's shot from a magic bow or sling does its bonus more. (The dice are EOB1/2's already: an arrow 1d6, a rock 1d4.)
 
 Done around EOB3's messages, as spells3.
@@ -31,8 +31,9 @@ Done around EOB3's messages, as spells3.
 from __future__ import annotations
 
 from aesop import acts3, party3
-from game import MSG_AWARD, MSG_CANT_PICK, XP_FORCE_DOOR, XP_PICK_LOCK
+from game import MSG_AWARD, MSG_CANT_PICK, XP_FORCE_DOOR
 
+XP_PICK_LOCK = 200                             # times the level's number (EOB1/2's 60 is little among EOB3's numbers)
 PICK_SIDES = 3                                 # picked on a 1 of this many
 KEY_KIND = 2006                                # a lock's or a key's "report": which go together
 METAL = (4, 5, 7, 8, 9)                        # gold, iron, silver, brass, copper
