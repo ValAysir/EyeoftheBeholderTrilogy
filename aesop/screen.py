@@ -125,6 +125,7 @@ class Screen:
         self.owner: bytearray | None = None    # 320x200 stamp ids, 0 = none
         self.stamps: dict[int, tuple] = {}     # id -> (resource, shape, x, y, w, h, mirror, box x0, y0, x1, y1)
         self.wants = None                      # wants(resource, shape): it has a replacement
+        self.face_alts: dict = {}              # (our addition) portrait resource -> the letter of the face to show
         self._stamp_ids: dict[tuple, int] = {}
         self.stamp_pixels: dict[int, int] = {}  # id -> pixels its last draw wrote (all shown: whole)
         # (our fix) pictures whose replacement takes the original's place (the item icons:
@@ -255,7 +256,7 @@ class Screen:
         sid = 0
         if own is not None and self.wants is not None and self.wants(num, index):
             # (its place, and the box it could draw in: the clip window's part of it)
-            sid = self._stamp((num, index, x, y, dw, dh, mirror, x_from, y_from, x_to + 1, y_to + 1))
+            sid = self._stamp((num, self.face_alts.get(num, index), x, y, dw, dh, mirror, x_from, y_from, x_to + 1, y_to + 1))
         flip_x, flip_y = mirror & 1, mirror & 2
         native = dw == w and dh == h
         wrote = 0

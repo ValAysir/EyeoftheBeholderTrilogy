@@ -170,7 +170,10 @@ class Replacements:
 
     def key(self, num: int, index: int) -> str | None:
         """The export's name for shape `index` of resource `num` (without eob3/ or common/,
-        as the folders are searched)."""
+        as the folders are searched). (our addition: `index` a letter - a portrait's other face, portrait38b)"""
+        if isinstance(index, str):
+            k = self.key(num, 0)
+            return k + index if k else None
         import export_eob3
         from aesop.bitmap import Shapes
         if self._pals is None:
@@ -196,6 +199,8 @@ class Replacements:
             if key and not self.faces and "portraits/" in key:
                 key = None
             found = self.pack.find(key) if key else None
+            if found is None and isinstance(index, str):      # (that face's picture is gone: the portrait's own)
+                found = self.path(num, 0)
             if found is None:                      # (step 110) the common piece for EOB3's own UI
                 alias = COMMON_UI.get((self.res.name(num), index))
                 found = self.pack.find(alias) if alias else None

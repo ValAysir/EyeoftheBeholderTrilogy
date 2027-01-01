@@ -119,6 +119,10 @@ VIEW_FRAME = "ui/playfield/view_frame"
 DYNAMIC: dict = {}      # (our addition) pictures made while playing, by key: a Sega CD scene's last picture (segacut.py)
 
 
+# (our addition) Places a picture may also be put in: character creation's backdrop among the other whole screens
+ALSO = {f"screens/{n}_cps": f"ui/sheets/{n}_cps" for n in ("chargen", "chargenb")}
+
+
 class Pack:
     """Redrawn pictures, found by name: the path under the folder, without
     its extension, in any case, with / between folders. Several folders
@@ -165,6 +169,9 @@ class Pack:
                     continue
                 if rel not in found or when > found[rel][0]:   # the same name twice: the newest
                     found[rel] = (when, path)
+        for other, key in ALSO.items():                # (our addition) a picture under its other name
+            if other in found:
+                found.setdefault(key, found[other])
         return {k: v[1] for k, v in found.items()}
 
     def find(self, key: str) -> Path | None:

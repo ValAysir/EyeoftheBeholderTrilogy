@@ -145,6 +145,15 @@ def keep_only(data: bytes, selection: int, extras: dict | None = None):
     return bytes(out), [all_gambits[i] if i < len(all_gambits) else None for i in kept[:4]]
 
 
+def chosen_faces(kept: bytes, extras: dict | None = None) -> list:
+    """(our addition) keep_only's four, as EOB3 takes them: [(portrait, an extra portrait's letter or "")]."""
+    import games
+    from party import parse_save
+    alts = list((extras or {}).get("portrait_alt") or [])
+    chars = parse_save(kept, games.REGISTRY["eob2"].tables.SAVE_LAYOUT).characters[:6]
+    return [(c.portrait, str(alts[i] or "") if i < len(alts) else "") for i, c in enumerate(chars) if c.present][:4]
+
+
 def set_eob3_faces(out: bytearray, L) -> None:
     """(our fix) EOB2's joined characters (portrait -1 Insal .. -6 Amber) had no face in EOB3.
     They become its portraits 44-49, which eob3_faces.use_eob2_npcs draws as them; one of

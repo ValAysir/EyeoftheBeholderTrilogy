@@ -3030,3 +3030,13 @@ Only the enhanced looks: the original graphics are as they were.
   puzzle was for, nor one lying where it belongs.
 - Level 13's (16, 16) is the Heroes' Feast: a scene covers the map.
 - A lock picked: 200 x the level in EOB3 (the user's wish; was 60).
+
+### EOB3: character creation and the party selector in the redrawn pictures (2027-01-01; aesop/faces3; tests/test_eob3_chargen)
+
+- `Host._eob2_screens` (around chargen.run, transfer.choose_save, choose_four): renderer.GRAPHICS is the View chosen, the
+  pictures from hires/eob3, eob2, common (Sega CD faces first), hud.PORTRAIT_VARIANTS on offer; all put back after.
+- The extra portraits (38b) go into the game: `Host.new_faces` (from creation, or eob3_party.chosen_faces) -> `face_alts`
+  {object: [portrait, letter]} once the party's in, beside each save (RETURNING_xx.json "faces"). EOB3 draws a face by asking
+  its tables "portrait resource": faces3 puts the letter in Screen.face_alts then; a stamp's shape is the letter.
+- hires.ALSO: character creation's backdrop may be in screens/ as well as ui/sheets/ (the user put it in eob3/screens).
+- Character creation's blue buttons (CHARGENB_CPS) have no redrawn picture, in any of the three games.

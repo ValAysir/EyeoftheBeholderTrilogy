@@ -116,6 +116,10 @@ class Host:
         self.dungeon_depth = None              # (E3-8d) the scripts' depth in the dungeon's own loop
         self.page_sheet = None                 # (E3-8d) the gambits page's state (gambits3.Sheet3)
         self.starting_spells = False           # (a party just made or summoned: its first spells, to give)
+        self.new_faces = None                  # (our addition) the made or summoned four's (portrait, letter), to give
+        self.face_alts: dict = {}              # ... object -> [portrait, letter]: who has an extra portrait (38b)
+        self._faces3_on = None
+        self.graphics = "original"             # (the View setting: run() sets it)
         self.summon_gambits = None             # (E3-8d) the summoned heroes' EOB2 gambits, to give
         self.save_dir = None
         from aesop import saves3
@@ -382,6 +386,34 @@ class Host:
         except Exception:                      # noqa: BLE001 (no settings: no EOB2 folder)
             return None
 
+    @contextlib.contextmanager
+    def _eob2_screens(self):
+        """(our addition) EOB2's screens (character creation, choosing a save and who comes) as EOB1/2 show them: in
+        the enhanced graphics from the redrawn pictures - hires/eob3's first, then eob2's and common's - with the
+        extra portraits (portrait38b) on offer; the original's otherwise."""
+        import hires as pictures
+        import hud as H
+        import renderer as R
+        E = R.EnhancedRenderer
+        was = R.GRAPHICS, E.HIRES_DIRS, pictures.ORIGINAL_VIEW, H.PORTRAIT_VARIANTS
+        on = self.graphics in ("enhanced", "enhanced_smooth", "enhanced_ui")
+        R.GRAPHICS = self.graphics if on else "original"
+        H.PORTRAIT_VARIANTS = {}
+        if on:
+            import paths
+            disc = H.segacd_face_folder()              # (Portraits: Sega CD) searched first
+            three, two = paths.hires_dirs(None, "eob3"), paths.hires_dirs(None, "eob2")
+            E.HIRES_DIRS = tuple(([disc] if disc else []) + three[:1] + two)
+            if H.FACE_STYLE == "enhanced":
+                H.PORTRAIT_VARIANTS = H.find_portrait_variants(pictures.Pack(E.HIRES_DIRS).files)
+        try:
+            with self._classic():
+                yield
+        finally:
+            R.GRAPHICS, E.HIRES_DIRS, pictures.ORIGINAL_VIEW, H.PORTRAIT_VARIANTS = was
+            if on and self.wide is None:               # (they had the window at their own size)
+                self.canvas = self.pg.display.set_mode(self.mode_size)
+
     def _eob2_side(self, eob2):
         """EOB2's tables, colours and screen graphics (with EOB3's faces) for its screens."""
         import eob3_faces
@@ -409,7 +441,7 @@ class Host:
         if not self.tracks.play("chargen") and theme is not None:      # (our addition: its music file)
             self.play_music(theme, -1)
         try:
-            with self._classic():
+            with self._eob2_screens():
                 made = chargen.run(self.canvas, self.pg.time.Clock(), eob2, hud, self.scale,
                                    song=False, start_level=eob3_party.START_LEVEL,
                                    experience=eob3_party.eob3_experience)
@@ -421,6 +453,7 @@ class Host:
         if not made:
             return None
         party = list(made[:4])
+        self.new_faces = [(c.portrait, getattr(c, "portrait_alt", "")) for c in party]
         items = eob3_party.new_party_items(party, eob2, random.Random())
         return eob3_party.party_file(party, items, "NEW PARTY")
 
@@ -436,7 +469,7 @@ class Host:
         from menus import main_menu_background
         from aesop.runtime import Quit
         hud = self._eob2_side(eob2)
-        with self._classic():
+        with self._eob2_screens():
             got = transfer.choose_save(self.canvas, self.pg.time.Clock(), hud,
                                        main_menu_background(eob2)[1], self.scale, eob3_party.eob2_sources(None, eob2))
         if got is False:
@@ -454,7 +487,7 @@ class Host:
         extras = getattr(got, "extras", None) or {}
         selection = 0x3F
         if eob3_party.present_count(got) > 4:
-            with self._classic():
+            with self._eob2_screens():
                 selection = transfer.choose_four(self.canvas, self.pg.time.Clock(), hud, palette, self.scale,
                                                  eob3_party.summon_party(got, extras))
             if selection is False:
@@ -463,6 +496,7 @@ class Host:
                 return None
         data, gambits = eob3_party.keep_only(got, selection, extras)
         self.summon_gambits = gambits if any(gambits) else None     # (E3-8d) given once in the game
+        self.new_faces = eob3_party.chosen_faces(data, extras)      # (our addition) ... and their extra portraits
         return data
 
     def transfer_file(self, name: str) -> bytes | None:
@@ -763,7 +797,7 @@ class Host:
         if self.save_dir is not None:                   # (E3-8d) the gambits beside the slot
             savefiles.save_gambits(self.save_dir, slot, self.gambit_state)
             savefiles.save_automap(self.save_dir, slot, self.walked.to_json())   # (step 109)
-            savefiles.save_returning(self.save_dir, slot, {**self.thrown.to_json(), "freed": self.freed3})
+            savefiles.save_returning(self.save_dir, slot, {**self.thrown.to_json(), "freed": self.freed3, "faces": self.face_alts})
             savefiles.save_journal(self.save_dir, slot, self.journal.data.to_json())
 
     def _restored(self, slot: int) -> None:
@@ -779,6 +813,8 @@ class Host:
         kept = savefiles.load_returning(self.save_dir, slot) if slot >= 1 and self.save_dir is not None else {}
         freed = kept.pop("freed", None)
         self.freed3 = [v for v in freed if isinstance(v, list)] if isinstance(freed, list) else []
+        from aesop import faces3
+        self.face_alts = faces3.from_json(kept.pop("faces", None))
         self.thrown.restore(kept)
         if slot >= 1 and self.save_dir is not None:
             self.walked = automap3.Walked.from_json(savefiles.load_automap(self.save_dir, slot))
@@ -798,7 +834,7 @@ class Host:
         self.chat = None
         self.swap_first = None
         self.names = {}
-        self.summon_gambits, self.starting_spells = None, False
+        self.summon_gambits, self.starting_spells, self.new_faces = None, False, None
         self.start_steps = []
         self._left = self._right = False
         self._release_at = None
@@ -1715,6 +1751,8 @@ class Host:
         if self.starting_spells and self._party() is not None and not self._in_menu():
             self.starting_spells = False
             self._give_starting_spells()
+        from aesop import faces3                       # (our addition) the extra portraits
+        faces3.tick(self)
         if self.summon_gambits and self._party() is not None and not self._in_menu():
             from aesop import gambits3, party3
             spell_list = gambits3.spells(self.runtime)
@@ -2502,6 +2540,7 @@ def run(data_dir=None, input_script=None, window=None, fullscreen=None, max_rela
     god = bool(god)
     graphics = graphics or "original"
     h.god = god
+    h.graphics = graphics
     h.smooth_moves = bool(smooth)             # (step 107) Movement: Smooth - the view slides by depth
     if graphics in ("enhanced", "enhanced_smooth", "enhanced_ui"):   # (E3-8c) View → Enhanced (UI)
         import hud
