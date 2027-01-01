@@ -3046,6 +3046,7 @@ Only the enhanced looks: the original graphics are as they were.
 - The user's idea: a slash as a character strikes (small, medium, large), the green splat with the damage on the monster.
   Off at first: "Hit effects" in the camp's Preferences (setting hit_effects, hitfx.ENABLED).
 - hitfx.size_of: two hands or 10 and up on the dice - large; 4 or less - small; else medium. The off hand's the other way.
+- The splat and its number are half the size they first had (the user's wish); the slashes as they were.
 - Slashes are drawn by the module (slash_picture), or from ui/effects/slash_small / _medium / _large (one picture, or
   _1, _2 ... in turn) in any hi-res folder. Original graphics: pixels at the view's own size, each game's own splat.
 - Melee: slash + number; arrows and thrown weapons: the number. Not spells. A monster not in the view (beside, behind): nothing.

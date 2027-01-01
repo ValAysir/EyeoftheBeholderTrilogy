@@ -38,18 +38,15 @@ SWING_MS = {SMALL: 220, MEDIUM: 300, LARGE: 400}
 SPLAT_WAIT_MS = 90                                   # the number comes once the blade's on its way
 SPLAT_MS, SPLAT_IN_MS, SPLAT_OUT_MS = 800, 70, 250
 SPLAT_RISE = 7                                       # ... it goes up this far meanwhile
-SPLAT_W = 58                                         # (on a monster as near as it gets)
+SPLAT_W = 29                                         # (on a monster as near as it gets)
 NEAR_H = 80                                          # a monster this tall in the view is that near
 STEPS = 9                                            # pictures a slash is made of
 KEY = "ui/effects/slash_{}"
 SPLAT_KEY = "ui/hud/green_splat"
 FONT_KEY = "ui/fonts/FONT8"
-# the digits of the original graphics' numbers, 5 x 7
-DIGITS = ("01110100011001110101110011000101110", "00100011000010000100001000010001110",
-          "01110100010000100010001000100011111", "11111000100010000010000011000101110",
-          "00010001100101010010111110001000010", "11111100001111000001000011000101110",
-          "00110010001000011110100011000101110", "11111000010001000100010000100001000",
-          "01110100011000101110100011000101110", "01110100011000101111000010001001100")
+# the digits of the original graphics' numbers, 3 x 5
+DIGITS = ("111101101101111", "010110010010111", "111001111100111", "111001011001111", "101101111001001",
+          "111100111001111", "111100111101111", "111001010010010", "111101111101111", "111101111001111")
 
 
 def size_of(most: int, two_hands: bool) -> str:
@@ -135,8 +132,8 @@ class HitFx:
             if left < SPLAT_OUT_MS and pack is not None:
                 pic = pic.copy()
                 pic.fill((255, 255, 255, round(255 * max(0, left) / SPLAT_OUT_MS)), special_flags=pg.BLEND_RGBA_MULT)
-            side = (0, 1, -1, 0, 1, -1)[s["slot"] % 6] * 24 * near       # (more than one on it: side by side)
-            down = (s["slot"] % 3 > 0) * 9 * near + (s["slot"] // 3 % 2) * 18 * near
+            side = (0, 1, -1, 0, 1, -1)[s["slot"] % 6] * 12 * near       # (more than one on it: side by side)
+            down = (s["slot"] % 3 > 0) * 5 * near + (s["slot"] // 3 % 2) * 9 * near
             x = at[0] + at[2] / 2 + side
             y = at[1] + at[3] * 0.38 + down - SPLAT_RISE * near * t / SPLAT_MS
             w, h = pic.get_width() / z, pic.get_height() / z
@@ -201,16 +198,17 @@ class HitFx:
         text = str(damage)
         if pack is None:
             base = plain() if plain is not None else None
-            w, h = base.get_size() if base is not None else (34, 16)
-            pic = pg.Surface((max(w, 6 * len(text) + 3), max(h, 11)), pg.SRCALPHA)
+            w, h = (max(1, v // 2) for v in base.get_size()) if base is not None else (17, 8)     # (half its own size)
+            pic = pg.Surface((max(w, 4 * len(text) + 3), max(h, 9)), pg.SRCALPHA)
             if base is not None:
+                base = pg.transform.scale(base, (w, h))
                 pic.blit(base, ((pic.get_width() - w) // 2, (pic.get_height() - h) // 2))
-            x0, y0 = (pic.get_width() - 6 * len(text) + 1) // 2, (pic.get_height() - 7) // 2
+            x0, y0 = (pic.get_width() - 4 * len(text) + 1) // 2, (pic.get_height() - 5) // 2
             for colour, spread in (((0, 0, 0), 1), ((255, 255, 255), 0)):
                 for c, ch in enumerate(text):
                     for p, on in enumerate(DIGITS[int(ch)]):
                         if on == "1":
-                            pic.fill(colour, (x0 + 6 * c + p % 5 - spread, y0 + p // 5 - spread, 1 + 2 * spread, 1 + 2 * spread))
+                            pic.fill(colour, (x0 + 4 * c + p % 3 - spread, y0 + p // 3 - spread, 1 + 2 * spread, 1 + 2 * spread))
         else:
             w = max(4, round(SPLAT_W * z))
             path = pack.find(SPLAT_KEY)
