@@ -128,6 +128,9 @@ def at_200(self):
 
 def at_260(self):
     rt = self.runtime
+    GOT["turn resting"] = acts3.cast(self, pcs(rt)[3], acts3.TURN_UNDEAD)      # (still tired from the cure)
+    S, b = statics(rt, 3)
+    S[b + party3.M_STAT + acts3.CLERIC] = 0
     GOT["turn"] = acts3.cast(self, pcs(rt)[3], acts3.TURN_UNDEAD)
     GOT["turn stays"] = party3.memorised(rt, pcs(rt)[3], acts3.TURN_UNDEAD)
     # eating: Sir Mikeal hungry, a ration in his pack
@@ -193,6 +196,7 @@ expect("a potion: drunk, healed, gone", GOT.get("drink"), (True, True, False))
 expect("a potion in another's pack: not this way", GOT.get("drink others"), False)
 expect("Cure Light Wounds on Sir Mikeal: cast, healed, used up", (GOT.get("cure"), GOT.get("cured"), GOT.get("cure used")),
        (True, True, 0))
+expect("Turn Undead, resting from the cure: no", GOT.get("turn resting"), False)
 expect("Turn Undead cast, still there", (GOT.get("turn"), GOT.get("turn stays")), (True, 1))
 expect("eating queued", GOT.get("eat"), True)
 expect("... fed, the ration gone", GOT.get("ate"), (True, False))

@@ -125,6 +125,8 @@ class Host:
         self.rest = rest3.Rest3(self)          # (our addition) Rest Until Healed
         from aesop import camp3
         self._mouse_seen = None
+        self.unseen_since = None               # (our fix) a gambit's act under way: the frame it began
+        self._chat_clear = (-9, False)         # (our fix) the frame the chat box was last let show, and was it
         self.camp = camp3.Camp3(self)          # (our addition) the camp's menu in pages
         self.god = False
         self.smooth_moves = False
@@ -953,9 +955,15 @@ class Host:
 
     def _chat_draw(self, view, k: float) -> None:
         """The chat box over the view (`view`: its canvas rectangle; `k`: canvas pixels a game pixel)."""
-        slides = getattr(self, "slides", None)
-        mid = bool(slides is not None and slides.rec.in_show)    # (review: EOB3's "show" presents mid-script)
-        if self.chat is None or self.hires is None or not self._chat_view_clear(mid_script=mid):
+        if self.chat is None or self.hires is None:
+            return
+        # (our fix) EOB3 shows frames in the middle of its scripts, things half drawn: the box stays as it
+        # was at the last frame of the dungeon's own loop - or it blinked with each step and blow
+        if self.runtime.objects.depth == getattr(self, "dungeon_depth", None):
+            self._chat_clear = self.frames, self._chat_view_clear()
+        elif self._in_menu():
+            return
+        if not self._chat_clear[1] or self.frames - self._chat_clear[0] > 2:
             return
         from aesop import chat3
         if self._chat_box is None:
@@ -1281,6 +1289,8 @@ class Host:
         self._sweep_tick()
         self.rest.install()
         self.camp.install()
+        from aesop import acts3
+        acts3.install(self)
         self.thrown.tick()
         self.saves3.tick()
         self.journal.tick()
@@ -1346,8 +1356,6 @@ class Host:
         self.gambit_queue += [(self.frames + 1 + st[0], st[1], st[2] if len(st) > 2 else None) for st in steps]
 
     def _gambit_inputs(self) -> None:
-        from aesop import acts3
-        acts3.answer_target(self)
         while self.gambit_queue and self.gambit_queue[0][0] <= self.frames:
             _due, inputs, guard = self.gambit_queue.pop(0)
             if guard is not None and not guard(self):
@@ -1766,6 +1774,9 @@ class Host:
                 self.hand_buttons_shown.append(button)
 
     def present(self) -> None:
+        if self.unseen_since is not None and self.frames - self.unseen_since <= 1:
+            self.runtime.screen.dirty = True              # (our fix: a gambit's act under way - acts3.unseen)
+            return
         pg, scr = self.pg, self.runtime.screen
         surf = self.frame_surface
         surf.set_palette(scr.palette)

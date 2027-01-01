@@ -2964,3 +2964,16 @@ Only the enhanced looks: the original graphics are as they were.
 - The file is 1920x1088: 1080 and 8 rows of filling (a strip along the foot). Such a picture's last 8 rows aren't used.
 - EOB3's own places for the mouse on the title are 4 dots below its words (windows at 107 + 8n, words at 103 + 8n), so the
   line above the pointer lit up. With the redrawn title each line answers where it shows; else it's as EOB3 has it.
+
+### Gambits' spells out of sight, the chat box steady (2027-01-01, the user's play test and saves; tests/test_eob3_gambit_casts)
+
+- A gambit's act (hand, potion, spell) isn't shown half done: Host.present waits while acts3.unseen is on (one frame at
+  most, so a script that waits is still seen). The spell panel used to open and shut in view.
+- acts3.cast looks at the caster's rest (M_STAT) first. It didn't: a resting mage's gambit tried every spell of its list,
+  a panel each, four times a second. Turn Undead while resting said "cast" with nothing done.
+- "On which character?" is camp "select character" [4], which returns the box: acts3.install answers it with the gambit's
+  target (the caster, if it has none). The click on the portrait is gone.
+- gambits3.running read a spell's recipient one byte off (it's W at 7), so "is it on them already?" was never true but for
+  party spells. Right now, and any spell still on its target isn't cast again (EOB3 wastes it: "already under the influence").
+- The chat box blinked: EOB3 shows frames in the middle of its scripts, where it was left out. It stays as at the last
+  frame of the dungeon's own loop. Its words are one size (chat3.TEXT_ROWS); short lines grew to fill the box.

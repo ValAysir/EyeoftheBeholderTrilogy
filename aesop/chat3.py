@@ -33,7 +33,8 @@ CHAT_WIDTH = 0.56                       # of the view's width (EOB2's renderer.E
 BOX_W, BOX_H = 868, 204                 # the user's picture's proportions
 CHAT_FACE = (18 / 868, 14 / 204, 174 / 204)                 # the portrait square: x, y, size (of the box)
 CHAT_TEXT = (226 / 868, 18 / 204, 616 / 868, 168 / 204)     # the text area: x, y, w, h
-TEXT_ROWS = (5, 4, 3, 2)                # the font as big as fits: 7-row lines at these multiples of the view's scale
+TEXT_ROWS = (3, 2)                      # one size for every line, smaller only for one that wouldn't fit (EOB2's
+                                        # grows to 5: a short line stood out): 7-row lines, times the view's scale / 3
 WHITE = (255, 255, 255)
 
 _QUOTE = re.compile(r'"(.+)"\s*$', re.S)

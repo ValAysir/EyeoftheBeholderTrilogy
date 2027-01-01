@@ -154,7 +154,7 @@ def running(rt) -> list:
         if S is None or not S[sb]:
             continue
         out.append(Running(cleric=S[sb + 1] == 1, index=S[sb + 2],
-                           recipient=int.from_bytes(S[sb + 6:sb + 8], "little", signed=True)))
+                           recipient=int.from_bytes(S[sb + 7:sb + 9], "little", signed=True)))
     return out
 
 
@@ -444,6 +444,8 @@ def _spell(world, pc, spell, who, do, doer) -> bool:
             return False
     elif who is not None and who.dead:
         return False
+    if who is not None and _running_on(world, s, who):
+        return False                              # (our fix: EOB3 would waste it - "already under the influence")
     return doer.cast(pc, spell, who.box if who is not None else None) if do else True
 
 

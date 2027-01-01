@@ -27,14 +27,17 @@ the scripts send when a player clicks (traced; see tests/test_eob3_acts.py).
   on the spell (magic statics 68 the page of six, 71 the line; the level's castings, a line
   each, at 7 + 6 * page + line: the spell's number in its list), then
   magic "spell selected" - EOB3's own: the memorised spell used up (Turn Undead never is),
-  "cast spell", the caster's "magic recovery" - and magic "deactivate". A spell that asks
-  "on which character?" is answered with a click on that character's portrait.
+  "cast spell", the caster's "magic recovery" - and magic "deactivate". None of it is shown. A
+  spell that asks "on which character?" (camp "select character" [4]: the box picked, or < 0) is
+  given the gambit's answer without asking.
 - Eating: EOB3 eats only from its inventory screen (kernel "food icon clicked" with the ration
   on the pointer), so the clicks a player makes: the portrait (the inventory), the ration's
   slot, the plate, the header (closed) - a few frames, queued on the host.
 - Facing: EOB3's own turn keys (Home left, PgUp right).
 """
 from __future__ import annotations
+
+import contextlib
 
 from aesop import party3
 
@@ -80,14 +83,28 @@ def hand_ready(rt, pc: party3.PC3, hand: int) -> bool:
     return me is not None and not me.busy_hands[hand]
 
 
+@contextlib.contextmanager
+def unseen(host):
+    """(our fix) A gambit's act isn't shown half done: the picture on the window stays until it's over
+    (EOB3 redraws as it goes: the spell panel opened and shut again). Frames a script waits through
+    itself are shown as usual (Host.present)."""
+    host.unseen_since = host.frames
+    try:
+        yield
+    finally:
+        host.unseen_since = None
+        host.runtime.screen.dirty = True
+
+
 def attack(host, pc: party3.PC3, hand: int) -> bool:
     """Use / attack with a hand, as its right-click. False: empty or recovering."""
     rt = host.runtime
     me = _me(rt, pc)
     if me is None or not me.hands[hand] or me.busy_hands[hand]:
         return False
-    rt.objects.send(me.obj, msg(rt, "use/attack request"), [HAND_SLOT[hand], 0])
-    _refresh(rt)
+    with unseen(host):
+        rt.objects.send(me.obj, msg(rt, "use/attack request"), [HAND_SLOT[hand], 0])
+        _refresh(rt)
     return True
 
 
@@ -99,8 +116,9 @@ def drink(host, pc: party3.PC3, item: int) -> bool:
     me = _me(rt, pc)
     if me is None or item not in me.carried:
         return False
-    rt.objects.send(item, msg(rt, "use"), [me.obj])
-    _refresh(rt)
+    with unseen(host):
+        rt.objects.send(item, msg(rt, "use"), [me.obj])
+        _refresh(rt)
     after = _me(rt, pc)
     return after is not None and item not in after.carried
 
@@ -141,8 +159,32 @@ def panel_user(rt) -> tuple:
     return int.from_bytes(M[mb + M_USER:mb + M_USER + 2], "little"), M[mb + M_TYPE]
 
 
+def resting(rt, pc: party3.PC3, kind: int) -> bool:
+    """Is the character still resting from their last mage's / cleric's spell?"""
+    return bool(rt.objects.statics(pc.obj)[rt.objects.cls("PC").base + party3.M_STAT + kind])
+
+
 def cast(host, pc: party3.PC3, spell: int, target_box: int | None = None) -> bool:
-    """Cast a memorised spell through EOB3's spell panel. True: EOB3 cast it."""
+    """Cast a memorised spell through EOB3's spell panel, which isn't shown. True: EOB3 cast it."""
+    with unseen(host):
+        return _cast(host, pc, spell, target_box)
+
+
+def install(host) -> None:
+    """Watch the running program for EOB3's "on which character?" (each program start has its own objects)."""
+    rt = host.runtime
+    ob = rt.objects
+    if getattr(host, "_acts_on", None) is ob or not ob.has_class("camp"):
+        return
+    host._acts_on = ob
+
+    def which(index, args, proceed):
+        box = host.gambit_target
+        return box if box is not None and args and args[0] == FOR_SPELL else proceed()
+    ob.wrap(msg(rt, "select character"), which)
+
+
+def _cast(host, pc: party3.PC3, spell: int, target_box: int | None) -> bool:
     rt = host.runtime
     ob = rt.objects
     me = _me(rt, pc)
@@ -153,8 +195,8 @@ def cast(host, pc: party3.PC3, spell: int, target_box: int | None = None) -> boo
         return False
     hand = casting_hand(rt, me, kind == CLERIC)
     mg = magic_object(rt)
-    if hand is None or mg is None or me.busy_hands[hand]:
-        return False
+    if hand is None or mg is None or me.busy_hands[hand] or resting(rt, me, kind):
+        return False                              # (our fix: resting, every spell of a list was tried in vain)
     before = party3.memorised(rt, me, spell)
     ob.send(me.obj, msg(rt, "use/attack request"), [HAND_SLOT[hand], 0])
     M = ob.statics(mg)
@@ -174,7 +216,7 @@ def cast(host, pc: party3.PC3, spell: int, target_box: int | None = None) -> boo
         _refresh(rt)
         return False
     M[mb + M_PAGE], M[mb + M_LINE] = at              # (the panel's cursor, as a click puts it)
-    host.gambit_target = target_box               # (answered if EOB3 asks "on which character?")
+    host.gambit_target = me.box if target_box is None else target_box    # (the answer to "on which character?")
     try:
         ob.send(mg, msg(rt, "spell selected"), [])
     finally:
@@ -187,6 +229,7 @@ def cast(host, pc: party3.PC3, spell: int, target_box: int | None = None) -> boo
     return spell == TURN_UNDEAD or (me is not None and party3.memorised(rt, me, spell) < before)
 
 
+FOR_SPELL = 4                      # "select character": for a spell just cast (2: for items dropped)
 CAMP_SELECTING = 5                 # camp's "selecting": choosing a character for a spell
 
 
@@ -240,17 +283,6 @@ def naming_save(rt) -> str | None:
     if box <= 0 or rt.objects.class_of(box) != "input":
         return None
     return bytes(rt.objects.statics(box)[:30]).split(b"\0", 1)[0].decode("latin-1").rstrip("_ ")
-
-
-def answer_target(host) -> None:
-    """(Each frame, while a gambit's spell waits) "On which character?" answered by a click on
-    that character's portrait."""
-    box = getattr(host, "gambit_target", None)
-    if box is None or not camp_selecting(host.runtime):
-        return
-    host.gambit_target = None
-    x, y = _centre(PORTRAITS[box])
-    host._pad_do([("click", x, y, "left")])
 
 
 # --- eating, facing --------------------------------------------------------------------------
