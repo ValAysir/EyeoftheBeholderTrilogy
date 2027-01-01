@@ -79,6 +79,7 @@ INVENTORY_RECT = (176, 0, 144, 168)
 STATS, STATS_KEY = 1004, "ui/layout/stats"        # (our number for the plain page of the same picture)
 PANEL, PANEL_AT = 183, ((200, 60), (190, 160), (300, 120))
 STONE_ART = (614, 728)
+FACE_TRIM = 0                                    # (a portrait's left edge under the box's frame)
 STONE_FACE = (13, 13, 141, 138)                   # the portrait's opening in the art (x, y, w, h)
 STONE_SLOTS = ([(49.5 + 80 * c, y) for y in (207, 286, 364, 442, 519, 598, 675) for c in range(2)]
                + [(239, 277), (235, 363), (239, 451), (261, 538), (234, 607), (286, 607), (463, 629), (469, 537),
@@ -437,6 +438,7 @@ class Composer:
         """A new frame: what each pixel shows now (`hide`: (x0, y0, x1, y1), drawn over by us - the
         gambits page: no lines under it; `page()`: that page's own lines, for the stone page)."""
         self._panels, self._style, self._shades, self._over = [], {}, [], []
+        self._badges = []                            # the portraits' status icons: (name, (x, y, w, h))
         self._words, self.spots, self._marks = [], [], []     # (_marks: the journal's: (box, up))
         self._stone = None                           # "equipment" / "plain": the stone inventory showing
         self._face = None
@@ -702,6 +704,11 @@ class Composer:
                         and abs(st[2] - bx) <= 2 and abs(st[3] - by) <= 2), None)
             if sid is None:
                 continue
+            names = (self.ui.get("status") or {}).get(b)
+            if names and self._face_seen(screen, own, sid, bx + 2, by + 10):
+                from statusicons import SIZE, layout
+                self._badges += [(name, (x, y, SIZE, SIZE)) for name, (x, y) in
+                                 zip(names, layout(len(names), bx + 2, by + 10, 31, 32, trim=FACE_TRIM))]
             if b in (self.ui.get("out") or ()):                 # (unconscious: the face in the dark)
                 self._shades.append(((bx + 2, by + 10, 31, 32), 1.0))
             for part, (dx, dy, w, h) in enumerate(HATCHED):
@@ -725,6 +732,35 @@ class Composer:
                 left = rests.get("hands", {}).get((b, part)) if part < 2 else None
                 self._shades.append(((x0, y0, w, h), 1.0 if left is None else left))
         return own if out is None else out
+
+    @staticmethod
+    def _face_seen(screen, own, sid, x, y) -> bool:
+        """Nothing lies over the portrait at (x, y): its foot is the box's own or a picture's put there."""
+        for px in (x + 3, x + 27):
+            at = own[(y + 28) * W + px]
+            st = screen.stamps.get(at)
+            if at != sid and (st is None or abs(st[2] - x) > 2 or abs(st[3] - y) > 2):
+                return False
+        return True
+
+    def _draw_badges(self, target, src, dst) -> None:
+        """(our addition) The status icons along the portraits' feet: EOB1/2's pictures."""
+        import statusicons
+        pg = self.pg
+        sx, sy, sw, sh = src
+        kx, ky = dst[2] / sw, dst[3] / sh
+        for name, (x, y, w, h) in self._badges:
+            if x >= sx + sw or x + w <= sx or y >= sy + sh or y + h <= sy:
+                continue
+            a, b = round((x - sx) * kx), round((y - sy) * ky)
+            size = (round((x + w - sx) * kx) - a, round((y + h - sy) * ky) - b)
+            ck = ("badge", name, size)
+            if ck not in self._texts:
+                path = self.reps.pack.find(statusicons.KEY.format(name))
+                self._texts[ck] = None if path is None else pg.transform.smoothscale(
+                    pg.image.load(str(path)).convert_alpha(), size)
+            if self._texts[ck] is not None:
+                target.blit(self._texts[ck], (dst[0] + a, dst[1] + b))
 
     def _draw_panels(self, target, src, dst) -> None:
         pg = self.pg
@@ -1074,6 +1110,7 @@ class Composer:
                 self._draw_words(target, src, dst)
             self._draw_marks(target, src, dst)
             self._draw_shades(target, src, dst, self._over)
+            self._draw_badges(target, src, dst)
 
     def _draw_text(self, target, src, dst) -> None:
         """(step 111) The lines kept out of the picture, in the common fonts: each in its colour, as

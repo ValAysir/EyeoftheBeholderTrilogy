@@ -2990,3 +2990,12 @@ Only the enhanced looks: the original graphics are as they were.
 - DMG PER TURN: after PC "show character screen", at y 131, a line EOB3 leaves empty. Thrown weapons go without strength.
 - reach3, spells3 and thrown3 set ob.around[...] outright: on a restored game that threw out hooks put on before them.
   They chain now (ob.wrap).
+
+### EOB3: the status icons on the portraits (2027-01-01; aesop/status3; tests/test_eob3_status)
+
+- As EOB1/2's statusicons.py: its pictures, size, row (four at most) and order; enhanced graphics only. Composer._badges, drawn
+  last; only where the portrait isn't covered (_face_seen). Looked at five times a second (Host._status_tick).
+- Buffs from EOB3's running "spell" objects by (cleric's, number); potions are spells too, numbered 72-74 (speed,
+  giant strength, invisibility). Cursed: an item in hand or worn with W:itmflags 1024. energy_drain: levels or strength
+  lost (new: EOB1/2 have no such state). Not shown, as in Spells.xlsx: invisibility, blur, the resistances and protections
+  from fire, cold, lightning, paralysis. EOB3's "gassed" (PCstat 16) has no icon.

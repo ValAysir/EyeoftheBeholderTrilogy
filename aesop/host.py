@@ -129,6 +129,7 @@ class Host:
         self.log3 = log3.Log3(self)            # (our addition) the combat log
         self.look = None                       # (our addition) the item looked at: (what, its lines)
         self._dpt_on = None
+        self.status: dict = {}                 # (our addition) the portraits' icons: box -> names (aesop.status3)
         self.unseen_since = None               # (our fix) a gambit's act under way: the frame it began
         self._chat_clear = (-9, False)         # (our fix) the frame the chat box was last let show, and was it
         self.camp = camp3.Camp3(self)          # (our addition) the camp's menu in pages
@@ -1298,6 +1299,7 @@ class Host:
         acts3.install(self)
         self.log3.install()
         self._look_tick()
+        self._status_tick()
         self.thrown.tick()
         self.saves3.tick()
         self.journal.tick()
@@ -2004,7 +2006,7 @@ class Host:
             _m, S = self.camp.menu() if camp_on else (None, None)
             lines = [self.camp.y(i) for i in range(S[5])] if self.camp.ours(S) else None
             return {"camp": camp_on, "talk": talk, "lines": lines, "slots": self.saves3.buttons(), "menus": menus, "rests": self._resting(), "typed": typed,
-                    "out": out}
+                    "out": out, "status": self.status}
         except (KeyError, IndexError, TypeError, ValueError, AttributeError):
             return {}                              # (no party or program yet)
 
@@ -2115,6 +2117,19 @@ class Host:
                     out["panel"] = left
         self._rests = kept
         return out
+
+    def _status_tick(self) -> None:
+        """What's affecting the party, for the portraits (the enhanced graphics', as EOB1/2's)."""
+        if self.hires is None or not self.hires.showing() or self.frames % 6:
+            return
+        from aesop import status3
+        try:
+            now = status3.icons(self.runtime) if self._party() is not None else {}
+        except (KeyError, IndexError, TypeError, ValueError, AttributeError):
+            return                                     # (a party half made)
+        if now != self.status:
+            self.status = now
+            self.runtime.screen.dirty = True
 
     def _sweep_tick(self) -> None:
         """The darkness on what rests moves: the picture drawn again."""
