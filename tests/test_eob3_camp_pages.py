@@ -92,17 +92,17 @@ CAMP = [(110, ("key", "c"))]
 D = "down"
 for layout, graphics in (("wide", "enhanced_smooth"), ("original", "original")):
     s = run("prefs", CAMP + keys(130, D, D, D, D, D, D, "return") + keys(180, "return", D, "return", D, "left", D)
-            + keys(220, "return", D, "return", D, "return", D, "return", D, "return") + keys(280, "escape")
+            + keys(217, "return", D, "return", D, "return", D, "return", D, "return", D, "return") + keys(280, "escape")
             + keys(300, "escape"),
             {100: calm, 172: look("prefs"), 272: look("changed"), 292: look("back"), 320: look("out")}, layout, graphics)
     expect(layout + ": Preferences, EOB1/2's lines", (s["prefs"]["page"], s["prefs"]["line"], s["prefs"]["words"]),
-           ("prefs", 0, ["Show Numbers: OFF", "Tunes are ON", "Music volume: 100%", "Sounds are ON", "Rumble is ON",
+           ("prefs", 0, ["Show Numbers: OFF", "Tunes are ON", "Music volume: 100%", "Sounds are ON", "Combat log is ON", "Rumble is ON",
                          "Buttons: Xbox", "Movement: Instant", "God mode is OFF", "Back"]))
     expect("... each changed, on its line still", (s["changed"]["line"], s["changed"]["words"][:-1]),
-           (7, ["Show Numbers: ON", "Tunes are OFF", "Music volume: 90%", "Sounds are OFF", "Rumble is OFF",
+           (8, ["Show Numbers: ON", "Tunes are OFF", "Music volume: 90%", "Sounds are OFF", "Combat log is OFF", "Rumble is OFF",
                 "Buttons: PlayStation", "Movement: Smooth", "God mode is ON"]))
     expect("... and in force", [s["changed"][k] for k in ("percent", "effects", "smooth", "god")], [0, False, True, True])
-    expect("... kept in the settings, but god mode", KEPT, {"tunes": False, "effects": False, "music_volume": 90,
+    expect("... kept in the settings, but god mode", KEPT, {"tunes": False, "effects": False, "music_volume": 90, "combat_log": False,
                                                               "rumble": False, "buttons": "playstation", "smooth_moves": True})
     expect("Esc: back on the camp's own page, its line", (s["back"]["page"], s["back"]["line"]), ("camp", 6))
     expect("Esc again: the camp broken", s["out"]["screen"], "dungeon")

@@ -78,8 +78,8 @@ class Reach:
         ob = rt.objects
         if not ob.has_class("PC"):
             return
-        ob.around[acts3.msg(rt, "hand-to-hand attack")] = self.hand_to_hand
-        ob.around[acts3.msg(rt, "acquire NPC target")] = self.acquire
+        ob.wrap(acts3.msg(rt, "hand-to-hand attack"), self.hand_to_hand)
+        ob.wrap(acts3.msg(rt, "acquire NPC target"), self.acquire)
 
     def _box_offset(self) -> int:
         return self.host.runtime.objects.cls("PC").base + party3.PC_NUM

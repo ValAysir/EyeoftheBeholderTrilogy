@@ -42,8 +42,8 @@ PAGES = {
     MAIN: (("Rest", SPELLS), ("Rest Until Healed", HEALED), ("Pray for Spells", PRAY), ("Memorize Spells", MEMORIZE),
            ("Scribe Scroll", SCRIBE), (journal3.S_JOURNAL, JOURNAL), ("Preferences", PREFS), ("Game Options", OPTIONS),
            ("Break Camp", BREAK)),
-    PREFS: (("numbers", NUMBERS), ("tunes", "tunes"), ("volume", "volume"), ("sounds", "sounds"), ("rumble", "rumble"),
-            ("buttons", "buttons"), ("movement", "movement"), ("god", "god"), ("Back", BACK)),
+    PREFS: (("numbers", NUMBERS), ("tunes", "tunes"), ("volume", "volume"), ("sounds", "sounds"), ("combat log", "combat log"),
+            ("rumble", "rumble"), ("buttons", "buttons"), ("movement", "movement"), ("god", "god"), ("Back", BACK)),
     OPTIONS: (("Load Game", LOAD), ("Save Game", SAVE), ("Drop Character", DROP), ("Quit Game", QUIT), ("Back", BACK)),
 }
 HAND_KEEP = ((party3.HAND_TIMERS, 8), (party3.HAND_TIMERS + 12, 8), (party3.M_STAT, 2), (party3.H_STAT, 2))
@@ -254,6 +254,8 @@ class Camp3:
             return f"Music volume: {h.music_volume}%"
         if what == "sounds":
             return f"Sounds are {onoff(heard and h.effects_on)}"
+        if what == "combat log":
+            return f"Combat log is {onoff(h.combat_log)}"
         if what == "rumble":
             return f"Rumble is {onoff(h.rumble_wanted())}"
         if what == "buttons":
@@ -280,6 +282,9 @@ class Camp3:
             settings.save(tunes=on[0], effects=on[1])
         elif what == "volume":
             self.louder(10, wrap=True)
+        elif what == "combat log":
+            h.combat_log = not h.combat_log
+            settings.save(combat_log=h.combat_log)
         elif what == "rumble":
             h.rumble_on = not h.rumble_wanted()
             settings.save(rumble=h.rumble_on)

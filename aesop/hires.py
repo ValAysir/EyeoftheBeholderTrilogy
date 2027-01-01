@@ -444,6 +444,9 @@ class Composer:
         self._icons = {}
         self._runs = [r for r in (getattr(screen, "text_runs", None) or [])
                       if r.text.strip() and not (hide and r.hits(*hide))]
+        if self.ui.get("look"):                      # (an item's words over the message strip: Host._look_draw)
+            area, lines = self.ui["look"]
+            self._runs = [r for r in self._runs if not r.hits(*area)] + lines
         self._palette = screen.palette
         if self.reps is None or not self.reps.active or screen.owner is None:
             return

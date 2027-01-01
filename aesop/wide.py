@@ -62,6 +62,7 @@ BOX_ALPHA = 170                        # the message / map boxes darkened, as EO
 PAD = 18                               # the message box's margin (1920 units)
 TEXT_SCALE = 4                         # 4x the original's 7-row lines, as EOB1/2's
 WHITE = (255, 255, 255)
+COLOURS = {5: (255, 255, 85)}            # (iteminfo.INFO_COLOUR: EOB1/2's yellow)
 
 
 class WideView:
@@ -215,5 +216,5 @@ class WideView:
         rows = max(1, (round((h - 2 * PAD) * k)) // row_h)
         shown = W.message_lines(lines, room, rows, lambda text, r: W.wrap_to(text, r, lambda s: font.size(s)[0]))
         x0, y0, _, _ = self._dst((x + PAD, y + PAD, 1, 1))
-        for i, (text, _colour) in enumerate(shown):                 # (EOB3's messages: no colour codes)
-            canvas.blit(font.render(text, True, WHITE), (x0, y0 + i * row_h))
+        for i, (text, _colour) in enumerate(shown):                 # (only ours have a colour: an item's)
+            canvas.blit(font.render(text, True, COLOURS.get(_colour, WHITE)), (x0, y0 + i * row_h))

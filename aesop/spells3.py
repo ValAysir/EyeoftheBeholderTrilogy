@@ -42,6 +42,7 @@ SP, CASTLVL = 2, 6                              # the spell object's statics
 OWNER = 0                                       # a spell missile's: who cast it (a word; -1 nobody)
 HELD, STONED = 8, 64                            # NPCstat
 IMMUNE_HOLD = 4                                 # in an NPC's "report" 1003
+MSG_FROZEN = "The {} is frozen!"
 CREDIT = 2048                                   # "take damage": the party's doing (experience)
 STORM_DAMAGE = [3, 10, 0, 1 | 64, 4, 1]         # "roll for damage", as EOB3's ice storm sends it
 
@@ -65,7 +66,7 @@ class Spells3:
         for name, fn in (("cast cleric spell", self._cleric), ("cast mage spell", self._mage), ("heal", self._heal),
                          ("roll for damage", self._damage), ("missile spell damage", self._missile),
                          ("damage all in square", self._square), ("my turn", self._turn)):
-            ob.around[self._msg(name)] = fn
+            ob.wrap(self._msg(name), fn)
 
     @property
     def ob(self):
@@ -132,6 +133,9 @@ class Spells3:
             return False                        # (held already by a spell of EOB3's: that goes on)
         self.frozen[index] = FREEZE_TURNS
         self._hold(index, True)
+        log = getattr(self.host, "log3", None)
+        if log is not None:
+            log.say(MSG_FROZEN.format(log._monster(index)))     # (the combat log, as EOB1/2's)
         return True
 
     def _hold(self, index, on: bool) -> None:

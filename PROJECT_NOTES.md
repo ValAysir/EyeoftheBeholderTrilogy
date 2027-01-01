@@ -2977,3 +2977,16 @@ Only the enhanced looks: the original graphics are as they were.
   party spells. Right now, and any spell still on its target isn't cast again (EOB3 wastes it: "already under the influence").
 - The chat box blinked: EOB3 shows frames in the middle of its scripts, where it was left out. It stays as at the last
   frame of the dungeon's own loop. Its words are one size (chat3.TEXT_ROWS); short lines grew to fill the box.
+
+### EOB3: the combat log, item descriptions, damage per turn (2027-01-01; aesop/log3, aesop/iteminfo3; tests/test_eob3_log_items)
+
+- log3 listens to what EOB3's scripts send each other (ObjectSystem.wrap) and rolls nothing itself; the words are
+  combat.py's. Blows, misses, missiles by the item's name, monsters' blows, spells' damage (halved / resisted), kills
+  with each character's share. Monsters have no names in EYE.RES: their classes' names, NAMES for the story's own.
+  Preferences: "Combat log is ON" - the same setting as EOB1/2's (combat_log).
+- iteminfo3: everything from an item's "report" (1 flags, 2005 classes, 2100-2105 dice, 2200 / 2201 armour) and the
+  strength tables. W:itmflags 2048: magic not known yet - not told, as EOB3 leaves it off the name. A bow adds nothing
+  to its arrow in EOB3. Shown over the message strip (original layout) or after the messages (wide), yellow.
+- DMG PER TURN: after PC "show character screen", at y 131, a line EOB3 leaves empty. Thrown weapons go without strength.
+- reach3, spells3 and thrown3 set ob.around[...] outright: on a restored game that threw out hooks put on before them.
+  They chain now (ob.wrap).

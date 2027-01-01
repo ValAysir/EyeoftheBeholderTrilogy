@@ -125,6 +125,10 @@ class Host:
         self.rest = rest3.Rest3(self)          # (our addition) Rest Until Healed
         from aesop import camp3
         self._mouse_seen = None
+        from aesop import log3
+        self.log3 = log3.Log3(self)            # (our addition) the combat log
+        self.look = None                       # (our addition) the item looked at: (what, its lines)
+        self._dpt_on = None
         self.unseen_since = None               # (our fix) a gambit's act under way: the frame it began
         self._chat_clear = (-9, False)         # (our fix) the frame the chat box was last let show, and was it
         self.camp = camp3.Camp3(self)          # (our addition) the camp's menu in pages
@@ -193,6 +197,7 @@ class Host:
             prefs = {}
         self.sound_off = prefs.get("sound") == "off"
         self.music_volume = int(prefs.get("music_volume", 100))
+        self.combat_log = bool(prefs.get("combat_log", True))
         self.tunes_on, self.effects_on = bool(prefs.get("tunes", True)), bool(prefs.get("effects", True))
         self.music_percent = self.music_volume if self.tunes_on else 0       # (what's heard: 0, tunes off)
         if self.sound_off:
@@ -1291,6 +1296,8 @@ class Host:
         self.camp.install()
         from aesop import acts3
         acts3.install(self)
+        self.log3.install()
+        self._look_tick()
         self.thrown.tick()
         self.saves3.tick()
         self.journal.tick()
@@ -1424,6 +1431,91 @@ class Host:
         self.page_sheet.show_cursor = self._pad_visible
         font = self.runtime.screen.font(self.runtime.res.find(gambits_page.FONT))
         gambits_page.draw(pixels, font, self.page_sheet, who, gambits.party_on(party), self.page_colours)
+
+    # ---- (our addition) the item looked at, the damage a turn: aesop.iteminfo3 ----
+    LOOK_AREA = (4, 179, 286, 198)                 # the message strip's inside
+
+    def _looked_item(self):
+        """(the character whose inventory is open, the item looked at): the pad's slot, the one under the
+        mouse, else the item held - as EOB1/2's Game.looked_item. None for neither."""
+        import eob3_pad
+        from aesop import automap3, iteminfo3, party3
+        rt = self.runtime
+        inv = self._inventory()
+        if inv is None or inv[0] != 1 or inv[1] < 0 or self.gambits_page or self.journal.open \
+                or self._party() is None or self.camp.active():
+            return None
+        pc = next((p for p in party3.party(rt) if p.obj == inv[1]), None)
+        if pc is None:
+            return None
+        slots = eob3_pad.PACK + eob3_pad.BODY
+        if self._pad_visible:
+            k = slots.index(self.pad_map.slot) if self.pad_map.slot in slots else None
+        else:
+            x, y = rt.events.pointer()
+            k = next((i for i, (x0, y0, x1, y1) in enumerate(slots) if x0 <= x <= x1 and y0 <= y <= y1), None)
+        if k is not None and k < party3.INVENTORY_SLOTS:
+            item = iteminfo3.inventory(rt, pc)[k]
+            if item > 0:
+                return pc, item
+        if not self.pad_map.look.holding():
+            return None
+        ob = rt.objects
+        held = next((i for i in range(100, len(ob.list)) if iteminfo3.alive(rt, i)
+                     and int.from_bytes(ob.statics(i)[0:2], "little") == automap3.IN_HAND), None)
+        return None if held is None else (pc, held)
+
+    def _look_tick(self) -> None:
+        from aesop import iteminfo3
+        ob = self.runtime.objects
+        if self._dpt_on is not ob and ob.has_class("PC"):
+            self._dpt_on = ob
+            from aesop import acts3
+
+            def page(index, args, proceed):
+                out = proceed()
+                from aesop import party3
+                pc = next((p for p in party3.party(self.runtime) if p.obj == index), None)
+                if pc is not None:
+                    iteminfo3.character_page(self.runtime, pc)
+                return out
+            ob.wrap(acts3.msg(self.runtime, "show character screen"), page)
+        if ob.depth != getattr(self, "dungeon_depth", None):
+            return                                 # (a script under way: asked again when it's done)
+        got = self._looked_item()
+        key = None if got is None else (got[0].obj, got[1], iteminfo3.hands(self.runtime, got[0]))
+        if key != (self.look[0] if self.look else None):
+            self.look = None if got is None else (key, iteminfo3.describe(self.runtime, *got))
+            self.runtime.screen.dirty = True
+
+    def _look_lines(self) -> list:
+        """The message lines for the wide box: the item's after the messages, in EOB1/2's yellow."""
+        if not self.look:
+            return self.messages.lines
+        from iteminfo import INFO_COLOUR
+        return self.messages.lines + ["\x06" + chr(INFO_COLOUR) + line for line in self.look[1]]
+
+    def _look_draw(self, pixels: bytearray) -> list:
+        """The same in the original layout: over the message strip. -> its lines as text runs, when the
+        common fonts draw them (else they're in the picture)."""
+        from aesop import gambits_page
+        from aesop.screen import Run
+        scr = self.runtime.screen
+        x0, y0, x1, y1 = self.LOOK_AREA
+        for y in range(y0, y1 + 1):
+            pixels[y * 320 + x0:y * 320 + x1 + 1] = bytes(x1 + 1 - x0)
+        num = self.runtime.res.find(gambits_page.FONT)
+        font = scr.font(num)
+        yellow = min(range(1, 256), key=lambda i: sum((a - b) ** 2 for a, b in zip(scr.palette[i], (255, 255, 85))))
+        runs = []
+        for i, line in enumerate(self.look[1]):
+            y = y0 + 1 + 6 * i
+            r = Run(x0 + 1, y, 6, yellow, num, self.LOOK_AREA)
+            r.text, r.x1 = line, x0 + 1 + sum(font.width(ord(ch)) for ch in line)
+            runs.append(r)
+            if self.hires is None or not self.hires.pages_ready():
+                gambits_page._text(pixels, font, x0 + 1, y, line, yellow)
+        return runs
 
     def _page_lines(self) -> list:
         """The gambits page's lines as text runs, for the stone page (the common font)."""
@@ -1788,11 +1880,16 @@ class Host:
         if self.journal.open and journal is None:
             pixels = bytearray(scr.pixels)
             self.journal.draw(pixels)
+        looks = []
+        if self.look and not (self.wide is not None and self.mode_size == self.wide.size):
+            pixels = bytearray(pixels)
+            looks = self._look_draw(pixels)
         if self.hires is not None:
             from aesop import gambits_page as _gp
             page = self.gambits_page and self.page_sheet is not None
             self.hires.ui = self._stone_ui()
             self.hires.ui["journal"] = journal
+            self.hires.ui["look"] = (self.LOOK_AREA, looks) if looks else None
             self.hires.ui["title"] = self._party() is None and self._title_up()
             hide = _gp.AREA if page else None
             if self.journal.open and journal is None:
@@ -1803,7 +1900,7 @@ class Host:
         drawn_pointer = self._pointer_shown(scr)          # (step 111) the system's arrow, as EOB1/2's
         if self.wide is not None and self.mode_size == self.wide.size:
             self.wide_state = self._wide_state()
-            self.wide.compose(self.canvas, surf, self.wide_state, self.messages.lines)
+            self.wide.compose(self.canvas, surf, self.wide_state, self._look_lines())
             if not self.wide_state.whole and not self.wide_state.talk:     # (step 106)
                 import widescreen
                 if not self.wide_state.spells:            # (step 109) the map box (the spell panel over it:

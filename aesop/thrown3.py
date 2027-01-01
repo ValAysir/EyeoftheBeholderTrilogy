@@ -56,7 +56,7 @@ class Thrown:
         if self._on is ob:
             return
         self._on = ob
-        ob.around[acts3.msg(self.host.runtime, "launch from inventory")] = self._launched
+        ob.wrap(acts3.msg(self.host.runtime, "launch from inventory"), self._launched)
 
     def _launched(self, item, args, proceed):
         rt = self.host.runtime
