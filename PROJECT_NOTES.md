@@ -3080,3 +3080,11 @@ Only the enhanced looks: the original graphics are as they were.
   buttons lie beside that. Now as EOB1/2's gamepad.wall_target: the thing nearest the flick's way (PadLook.features).
 - A lever or button under a plaque: up is the lever, up-left / up-right the plaque. Down: a lock in the floor underfoot.
 - Every thing on all 14 levels' walls, from every side it's seen from (3905 views), is under some flick.
+
+### The sound effects as files (2027-01-02, the user's request; export_sounds.py)
+
+- `python export_sounds.py --eob1 .. --eob2 .. --eob3 .. --out <folder>`: WAVs, sounds.html (each with a player, its use, and for
+  EOB3's the Amiga's nearest), sounds.csv. The user's copy: Assets/sounds. Not in the repository: the games' own sounds.
+- EOB3 has clips only (8 bits, 8 kHz, EYE.RES 389-505, named): 45 always loaded (index 0-44), 6-11 more a level (50 on); 106 of 117 are
+  loaded. They are some 12 dB louder than the Amiga's. A monster's are its "report" 1013 / 1015 (moving) and 1014 (attacking); a spell's are in "cast mage / cleric spell".
+- "Nearest" is by purpose, nobody has listened. To replace a clip in the game: aesop.sound.SoundBank (nothing does yet).
