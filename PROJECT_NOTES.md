@@ -3072,3 +3072,11 @@ Only the enhanced looks: the original graphics are as they were.
 - (our fix) Browse for EOB3's folder stopped the program (it asked for the Amiga sound's tables; EOB3 has none).
 - (our fix) A folder is looked for near the program for each game as it's chosen, not only the one the launcher opens with.
 - (our fix) A folder chosen is remembered at once, not only with Play. Source and EOB.exe have their own saves/settings.json.
+
+### EOB3: the right stick at the walls (2027-01-02, the user's play test; eob3_pad.Mapper._aim; tests/test_eob3_flicks)
+
+- A flick clicked one fixed place (the wall's middle, 88, 75). EOB3 listens to each thing's own rectangle ("register feature
+  rectangle": the kernel's lists at 156, objects, and 132, windows), and nearly all plaques, buttons, levers, keyholes and low
+  buttons lie beside that. Now as EOB1/2's gamepad.wall_target: the thing nearest the flick's way (PadLook.features).
+- A lever or button under a plaque: up is the lever, up-left / up-right the plaque. Down: a lock in the floor underfoot.
+- Every thing on all 14 levels' walls, from every side it's seen from (3905 views), is under some flick.

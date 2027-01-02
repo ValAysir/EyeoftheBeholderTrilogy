@@ -44,6 +44,8 @@ Pure Python (no pygame): rectangles are (x0, y0, x1, y1) on the 320x200 screen.
 """
 from __future__ import annotations
 
+import math
+
 # ---- EOB3's layout (the scripts' regions) ----
 PORTRAITS = [(185 + 72 * c, 11 + 52 * r, 215 + 72 * c, 42 + 52 * r) for r in range(3) for c in range(2)]
 HANDS = []                                   # per character: top, bottom
@@ -64,6 +66,12 @@ FLICK_AREAS = {"up": WALL, "left": WALL_LEFT, "right": WALL_RIGHT, "up_left": UP
                "up_right": UP_RIGHT, "down_left": NEAR_LEFT, "down_right": NEAR_RIGHT, "down": NEAR_LEFT}
 ARROWS = [(117, 125, 136, 142), (137, 125, 156, 142), (157, 125, 176, 142), (117, 143, 136, 160),
           (137, 143, 156, 160), (157, 143, 176, 160), (117, 161, 176, 173)]
+VIEW = (0, 0, 175, 119)
+AHEAD = (24, 151)                            # the wall ahead's sides (what's further out is on other walls)
+FLICK_ORIGIN = (88, 60)                      # as gamepad.py's (EOB1/2): a flick goes for what's nearest its way from here
+FLICK_ANGLES = {"right": 0, "up_right": 45, "up": 90, "up_left": 135, "left": 180}
+FLICK_SPREAD, FLICK_NEAR = 50, 16
+LOW, UNDERFOOT = 80, 104                     # lower than these: on the floor ahead, on the party's own
 # the inventory (over the party panel)
 HEADER = (181, 3, 316, 34)
 PREV, NEXT = (274, 35, 293, 49), (297, 35, 316, 49)
@@ -134,6 +142,10 @@ class Look:
     def floor(self, ahead: bool, side: int) -> bool:
         """An item on the floor: this square or the one ahead, its left (0) / right (1) half?"""
         return False
+
+    def features(self) -> list:
+        """What's drawn on the walls and the floor and can be clicked: [(its rectangle, "lock", "door" or "")]."""
+        return []
 
     def open_ahead(self) -> bool:
         """The square ahead can take an item (no wall, door or the like)?"""
@@ -289,7 +301,40 @@ class Mapper:
             side = way == "up_right"
             if look.floor(True, side):
                 return (FAR_LEFT, FAR_RIGHT)[side]
-        return FLICK_AREAS.get(way)
+        return self._aim(way) or FLICK_AREAS.get(way)
+
+    def _aim(self, way):
+        """(our fix, as EOB1/2's gamepad.wall_target) The thing on the wall ahead - a plaque, button, lever, lock ... -
+        that lies the way of the flick, as a rectangle to click the middle of. EOB3 listens to each thing's own
+        rectangle only, and the middle of the wall is beside nearly all of them. Two in a row (a lever under a plaque):
+        up is the one nearer the middle, up and to a side the higher. Down: a lock in the floor underfoot."""
+        found = []
+        for (x0, y0, x1, y1), kind in self.look.features():
+            r = max(x0, VIEW[0]), max(y0, VIEW[1]), min(x1, VIEW[2]), min(y1, VIEW[3])
+            if r[0] <= r[2] and r[1] <= r[3] and AHEAD[0] <= centre(r)[0] <= AHEAD[1]:
+                found.append((r, kind))
+        if way == "down":
+            under = [r for r, kind in found if centre(r)[1] >= UNDERFOOT and (kind == "lock" or not self.look.holding())]
+            return under[0] if under else None
+        if way not in FLICK_ANGLES:
+            return None
+        best = None
+        for r, kind in found:
+            x, y = centre(r)
+            if y >= UNDERFOOT:
+                continue
+            vx, vy = x - FLICK_ORIGIN[0], max(0, FLICK_ORIGIN[1] - y)
+            away = math.hypot(vx, vy)
+            angle = 90.0 if away < FLICK_NEAR else math.degrees(math.atan2(vy, vx))
+            off = abs(angle - FLICK_ANGLES[way])
+            if off <= FLICK_SPREAD:
+                rank = (y >= LOW, kind == "door", round(off), away if way == "up" else y)
+                if best is None or rank < best[0]:
+                    best = rank, r
+        if best is None:
+            return None
+        r, (x, y) = best[1], centre(FLICK_AREAS[way])
+        return FLICK_AREAS[way] if r[0] <= x <= r[2] and r[1] <= y <= r[3] else r     # (drawers: each its own place)
 
     def _target(self, action, rows):
         """EOB3 asks for a character (a spell's target, the camp's "which mage?"): the frame

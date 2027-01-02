@@ -2420,6 +2420,23 @@ class PadLook(eob3_pad.Look):
                 return True
         return False
 
+    FEATURES, WINDOWS, MOST = 156, 132, 12                # (the kernel's own lists: what's drawn, each one's window)
+
+    def features(self) -> list:
+        rt = self.host.runtime
+        ob = rt.objects
+        S, base = ob.statics(0), ob.cls("kernel").base
+        out = []
+        for k in range(self.MOST):
+            obj, window = (int.from_bytes(S[base + at + 2 * k:base + at + 2 * k + 2], "little")
+                           for at in (self.FEATURES, self.WINDOWS))
+            if obj == 0xFFFF or ob.lookup(obj) < 0:
+                continue
+            rect, cls = rt.events.window(window), ob.class_of(obj)
+            if rect is not None:
+                out.append((tuple(rect), "lock" if ob.is_a(cls, "locks") else "door" if ob.is_a(cls, "doors") else ""))
+        return out
+
     def open_ahead(self) -> bool:
         from aesop import automap3
         level, _x, _y, ax, ay, _f = self._ahead()
